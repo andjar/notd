@@ -55,7 +55,7 @@ test('Enron: nested folders, senders, recipients and attachments as Outlook kept
     eq("\xD0\xCF\x11\xE0", substr($m['attachments'][0]['data'], 0, 4), 'a Word file, decoded');
 });
 
-test('an import goes in by steps, each e-mail on the day it was sent, with its folder, once', function () {
+test('an import goes in by steps, each e-mail on the page of its folder (and dated the day it was sent), once', function () {
     if (!is_file(ENRON)) {
         echo "  (enron.pst is not here: sh plugins/pst/tests/fetch-enron.sh)\n";
         return;
@@ -78,12 +78,17 @@ test('an import goes in by steps, each e-mail on the day it was sent, with its f
     eq([71, 71, 0], [$s['done'], $s['added'], $s['there']]);
     eq([], PstImport::unfinished());
 
-    $day = Read::page($pdo, '2001-10-22')['blocks'];
-    $oba = array_values(array_filter($day, fn($b) => str_starts_with($b['text'], "Email: New OBA's")))[0];
-    eq("Email: New OBA's #mail\n{from:: Dennis.Lee@ENRON.com} {date:: 2001-10-22 15:06} {folder:: lokay-m/MLOKAY (Non-Privileged)/TW-Commercial Group}", $oba['text']);
-    $files = array_values(array_filter($day, fn($b) => $b['parent'] === $oba['id'] && str_contains($b['text'], '(file:')))[0];
+    $folder = Read::page($pdo, 'Outlook archive/lokay-m/MLOKAY (Non-Privileged)/TW-Commercial Group');
+    $oba = array_values(array_filter($folder['blocks'], fn($b) => str_starts_with($b['text'], "Email: New OBA's")))[0];
+    eq("Email: New OBA's #mail\n{from:: Dennis.Lee@ENRON.com} {date:: 2001-10-22 15:06}", $oba['text']);
+    eq($folder['page']['id'], $oba['parent'], 'at the top of the folder\'s page');
+    $files = array_values(array_filter($folder['blocks'], fn($b) => $b['parent'] === $oba['id'] && str_contains($b['text'], '(file:')))[0];
     eq(11, substr_count($files['text'], '.doc](file:'), 'the Word attachments are stored');
-    eq(47, count(Query::run($pdo, 'tag:mail folder:"lokay-m/MLOKAY (Non-Privileged)/Personal"')['nodes']));
+    ok(in_array($oba['id'], array_column(Query::run($pdo, 'on:2001-10-22')['nodes'], 'id')), 'dated the day it was sent');
+    eq(47, count(Query::run($pdo, 'tag:mail page:"Outlook archive/lokay-m/MLOKAY (Non-Privileged)/Personal" limit:500')['nodes']));
+    foreach (['Outlook archive', 'Outlook archive/lokay-m', 'Outlook archive/lokay-m/MLOKAY (Non-Privileged)'] as $above) {
+        ok(Nodes::byTitle($pdo, $above) !== null, "the page $above, above the folders");
+    }
 
     $again = PstImport::plan(ENRON, 'enron.pst');                // the same archive again: nothing twice
     while (!$again['finished']) {

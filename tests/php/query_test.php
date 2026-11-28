@@ -73,6 +73,13 @@ test('sort by a field puts nodes without it last; limit cuts', function () {
     eq(2, count(q($pdo, 'page:library limit:2')));
 });
 
+test('sort:order is the order in the outline; offset skips', function () {
+    $pdo = library();
+    eq(['Dune', 'Alien', 'Heat'], q($pdo, 'page:Library sort:order limit:3'));
+    eq(['Heat', 'Arrival'], q($pdo, 'page:Library sort:order limit:2 offset:2'));
+    eq(['plain', 'Østfold'], q($pdo, 'page:Library sort:-order limit:2'));
+});
+
 test('results carry their fields and page title', function () {
     $node = Query::run(library(), 'tag:horror')['nodes'][0];
     eq(['type' => ['Movie'], 'rating' => ['4'], 'watched' => ['2025-12-24']], $node['fields']);

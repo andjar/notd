@@ -13,10 +13,11 @@ export const MAX_BYTES = 50 * 1024 * 1024;           // the server's limit (see 
 
 /**
  * Plugins can take files of their own kind instead of having them stored (the mail plugin takes
- * .eml and .msg files): { accept(file) -> bool, handle(file, { block }) -> Promise<string> }, where
- * block is the block the file goes into (null when it was dropped onto the page) and the string is
- * the text to put there ('' for none). They can also take pasted text of their kind (a raw e-mail):
- * { acceptText(text) -> bool, handleText(text, { block }) -> Promise<string> }.
+ * .eml and .msg files): { accept(file) -> bool, handle(file, { block, page }) -> Promise<string> },
+ * where block is the id of the note the file was put into or dropped onto (a block of the outline,
+ * or a note in a view; null when it was dropped onto the page), page is the page ({ id, title }),
+ * and the string is the text to put there ('' for none). They can also take pasted text of their
+ * kind (a raw e-mail): { acceptText(text) -> bool, handleText(text, { block, page }) -> Promise<string> }.
  */
 const handlers = [];
 export function addFileHandler(h) {
@@ -44,14 +45,14 @@ function named(file) {
 }
 
 /** Uploads files one at a time; returns the links of those the server took. Says what happens in the status. */
-export async function upload(files, { block = null } = {}) {
+export async function upload(files, { block = null, page = null } = {}) {
   const links = [];
   for (const raw of files) {
     const file = named(raw);
     const handler = handlers.find((h) => takes(h, 'accept', file));
     if (handler) {
       try {
-        const text = await handler.handle(file, { block });
+        const text = await handler.handle(file, { block, page });
         if (text) links.push(text);
       } catch (e) {
         notice(`${file.name}: ${e.message}`, { error: true });
@@ -105,6 +106,7 @@ export function acceptFiles(screen) {
   const root = screen.root;
   let over = null;
   const mark = (el) => { if (over !== el) { over?.classList.remove('drop-target'); over = el; over?.classList.add('drop-target'); } };
+  const onto = (e) => e.target.closest('.block')?.dataset.id ?? e.target.closest('.view [data-node]')?.dataset.node ?? null;   // a block, or a note in a view
   const hasFiles = (e) => [...(e.dataTransfer?.types ?? [])].includes('Files');
 
   root.addEventListener('paste', async (e) => {
@@ -115,7 +117,7 @@ export function acceptFiles(screen) {
     if (id && taker) {                                // pasted text a plugin takes (a raw e-mail): not typed in
       e.preventDefault();
       try {
-        const put = await taker.handleText(text, { block: id });
+        const put = await taker.handleText(text, { block: id, page: screen.page });
         if (put) insertIntoBlock(screen.editor, id, put);
       } catch (err) {
         notice(err.message, { error: true });
@@ -125,14 +127,14 @@ export function acceptFiles(screen) {
     }
     if (!id || !files.length || text) return;   // text wins: copying from Word gives both
     e.preventDefault();
-    const links = await upload(files, { block: id });
+    const links = await upload(files, { block: id, page: screen.page });
     if (links.length) insertIntoBlock(screen.editor, id, links.join(' '));
   });
   root.addEventListener('dragover', (e) => {
     if (!hasFiles(e) || !screen.page) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
-    mark(e.target.closest('.block')?.querySelector(':scope > .row') ?? root);
+    mark(e.target.closest('.block')?.querySelector(':scope > .row') ?? e.target.closest('.view [data-node]') ?? root);
   });
   root.addEventListener('dragleave', (e) => { if (!root.contains(e.relatedTarget)) mark(null); });
   root.addEventListener('drop', async (e) => {
@@ -140,8 +142,8 @@ export function acceptFiles(screen) {
     e.preventDefault();
     mark(null);
     const files = [...e.dataTransfer.files];
-    const target = e.target.closest('.block')?.dataset.id;
-    const links = await upload(files, { block: target ?? null });
+    const target = onto(e);
+    const links = await upload(files, { block: target, page: screen.page });
     if (!links.length) return;
     if (target && screen.outline.model.has(target)) { insertIntoBlock(screen.editor, target, links.join(' ')); return; }
     const last = screen.outline.model.children(screen.page.id).at(-1);

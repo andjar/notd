@@ -20,15 +20,11 @@ final class Auth
     /** Throws unless this request may reach $endpoint. */
     public static function check(string $method, string $endpoint): void
     {
-        if ($method === 'POST' && !self::sameOrigin()) {
-            throw new HttpError(403, 'cross_origin', 'Requests from another site are refused.');
-        }
+        fail_if($method === 'POST' && !self::sameOrigin(), 403, 'cross_origin', 'Requests from another site are refused.');
         if (in_array($endpoint, AUTH_OPEN, true) || self::status()['authenticated']) {
             return;
         }
-        if (self::hash() === null) {
-            throw new HttpError(403, 'password_required', 'notd answers other devices only once a password is set: run php tools/password.php on the server.');
-        }
+        fail_if(self::hash() === null, 403, 'password_required', 'notd answers other devices only once a password is set: run php tools/password.php on the server.');
         throw new HttpError(401, 'login_required', 'Log in first.');
     }
 
@@ -44,9 +40,7 @@ final class Auth
     public static function login(PDO $pdo, string $password): void
     {
         $hash = self::hash();
-        if ($hash === null) {
-            throw new HttpError(400, 'no_password', 'No password is set.');
-        }
+        fail_if($hash === null, 400, 'no_password', 'No password is set.');
         $key = 'login_fail:' . ($_SERVER['REMOTE_ADDR'] ?? '?');
         $st = $pdo->prepare('SELECT value FROM meta WHERE key = ?');
         $st->execute([$key]);
@@ -54,9 +48,7 @@ final class Auth
         if (time() - $since > AUTH_LOCK_SECONDS) {
             [$fails, $since] = [0, time()];
         }
-        if ($fails >= AUTH_MAX_FAILS) {
-            throw new HttpError(429, 'too_many_attempts', 'Too many wrong passwords; try again in 15 minutes.');
-        }
+        fail_if($fails >= AUTH_MAX_FAILS, 429, 'too_many_attempts', 'Too many wrong passwords; try again in 15 minutes.');
         if (!password_verify($password, $hash)) {
             $pdo->prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)')->execute([$key, ($fails + 1) . "|$since"]);
             throw new HttpError(401, 'wrong_password', 'Wrong password.');

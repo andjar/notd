@@ -30,16 +30,17 @@ final class Mail
     }
 
     /** ['id', 'page', 'subject', 'added' => false when it was there already, 'warnings' => [...]]. Throws HttpError 422 for anything that is not a message. */
-    public static function add(PDO $pdo, string $raw, ?string $page = null): array
+    public static function add(PDO $pdo, string $raw, ?string $page = null, ?string $parent = null): array
     {
         $m = self::read($raw);
         $seed = OutlookMsg::looksLike($raw) ? json_encode([$m['subject'], $m['from'], $m['date'], $m['text']]) : $raw;
-        return self::addParsed($pdo, $m, $m['message_id'] !== '' ? "<{$m['message_id']}>" : sha1((string) $seed), $page);
+        return self::addParsed($pdo, $m, $m['message_id'] !== '' ? "<{$m['message_id']}>" : sha1((string) $seed), $page, [], $parent);
     }
 
     /**
-     * Adds a message read by read() under $parent (a block, or by default the page $page, today's journal
-     * if null), with $fields (['folder' => 'Inbox']) added to its fields. $seed gives its id.
+     * Adds a message read by read() under $parent (the id of a block or a page), or else at the end of
+     * the page called $page (made if missing; "Mail" if null), with $fields (['folder' => 'Inbox'])
+     * added to its fields. $seed gives its id. Its {date:: …} shows it on the day it was sent, too.
      */
     public static function addParsed(PDO $pdo, array $m, string $seed, ?string $page = null, array $fields = [], ?string $parent = null): array
     {
@@ -48,13 +49,17 @@ final class Mail
         }
         $id = self::id($seed);
         $subject = self::subject($m);
-        $title = trim($page ?? '') ?: date('Y-m-d');
+        $title = trim($page ?? '') ?: 'Mail';
         $existing = Nodes::get($pdo, $id);
         if ($existing !== null) {
             return ['id' => $id, 'page' => Nodes::get($pdo, (string) $existing['page'])['title'] ?? $title, 'subject' => $subject, 'added' => false, 'warnings' => []];
         }
         $ops = [];
-        if ($parent === null) {
+        if ($parent !== null) {
+            $at = Nodes::get($pdo, $parent);
+            fail_if($at === null, 404, 'not_found', 'The note to put the e-mail under is not there any more.');
+            $title = $at['kind'] === 'block' ? Nodes::get($pdo, (string) $at['page'])['title'] : $at['title'];
+        } else {
             $target = Nodes::byTitle($pdo, $title);
             $parent = $target['id'] ?? new_id();
             if ($target === null) {
@@ -138,12 +143,6 @@ final class Mail
         $h[12] = '8';
         $h[16] = dechex((hexdec($h[16]) & 0x3) | 0x8);
         return substr($h, 0, 8) . '-' . substr($h, 8, 4) . '-' . substr($h, 12, 4) . '-' . substr($h, 16, 4) . '-' . substr($h, 20, 12);
-    }
-
-    /** The day a message was sent, on this notebook's clock ("2026-11-27"), or null when its date cannot be read. */
-    public static function day(string $date): ?string
-    {
-        return substr(self::when($date), 0, 10) ?: null;
     }
 
     /** The Date header on this notebook's clock (see the timezone setting), "2026-11-27 14:05", or '' when it cannot be read. */

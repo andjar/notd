@@ -21,6 +21,14 @@ final class HttpError extends Exception
     }
 }
 
+/** Refuses the request with an HttpError when $refuse is truthy, as an if would: fail_if(!$ok, 400, 'bad_request', 'why'). */
+function fail_if(mixed $refuse, int $status, string $code, string $message): void
+{
+    if ($refuse) {
+        throw new HttpError($status, $code, $message);
+    }
+}
+
 final class Request
 {
     private ?array $body = null;

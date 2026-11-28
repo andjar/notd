@@ -51,7 +51,7 @@ export function registerCoreCommands({ palette, go }) {
   reg({ id: 'query.today', title: 'Query: changed today', slash: true, slashOnly: true, run: (ctx) => ctx.insert(`{{query updated:${today()}}}`) });
   const attach = async (ctx) => {
     const files = await pickFiles();
-    const links = files.length ? await upload(files, { block: ctx.id }) : [];
+    const links = files.length ? await upload(files, { block: ctx.id, page: ctx.page }) : [];
     if (links.length && ctx.editor) insertIntoBlock(ctx.editor, ctx.id, links.join(' '));
   };
   reg({ id: 'block.file', title: 'File or image', slash: true, slashOnly: true, run: (ctx) => { ctx.insert(''); return attach(ctx); } });

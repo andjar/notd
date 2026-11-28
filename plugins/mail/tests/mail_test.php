@@ -22,12 +22,12 @@ test('an HTML-only message in Latin-1 becomes Markdown; a multipart one gives it
     eq(['biobank list.pdf', 'chart.png', 'tool.exe'], array_column($m['attachments'], 'name'));
 });
 
-test('a message becomes a folded note on today\'s journal, with its attachments stored, once', function () {
+test('a message becomes a folded note on the page "Mail", with its attachments stored, once', function () {
     $pdo = fresh_db();
     $r = Mail::add($pdo, file_get_contents(MAIL . '/mixed.eml'));
-    eq([true, date('Y-m-d'), 'Biobank list'], [$r['added'], $r['page'], $r['subject']]);
+    eq([true, 'Mail', 'Biobank list'], [$r['added'], $r['page'], $r['subject']]);
     eq(['tool.exe: Files of type .exe are not accepted.'], $r['warnings']);
-    $blocks = Read::page($pdo, date('Y-m-d'))['blocks'];
+    $blocks = Read::page($pdo, 'Mail')['blocks'];
     eq("Email: Biobank list #mail\n{from:: signe@example.no} {date:: 2026-11-27 09:30}", $blocks[0]['text']);
     ok($blocks[0]['collapsed'], 'folded');
     eq("**From:** Signe <signe@example.no>\n**To:** <anders@example.no>\n**Date:** 2026-11-27 09:30\n\nHere is the list, and a chart.", $blocks[1]['text']);
@@ -36,16 +36,25 @@ test('a message becomes a folded note on today\'s journal, with its attachments 
 
     $again = Mail::add($pdo, file_get_contents(MAIL . '/mixed.eml'));
     eq([false, $r['id']], [$again['added'], $again['id']]);
-    eq(3, count(Read::page($pdo, date('Y-m-d'))['blocks']), 'nothing added the second time');
+    eq(3, count(Read::page($pdo, 'Mail')['blocks']), 'nothing added the second time');
+    eq([$r['id']], array_column(Query::run($pdo, 'on:2026-11-27')['nodes'], 'id'), 'dated the day it was sent');
 
     $tagged = Query::run($pdo, 'tag:mail from:signe@example.no');
     eq([$r['id']], array_column($tagged['nodes'], 'id'), 'found by tag and sender');
 });
 
-test('another page can be given; something that is not mail is refused', function () {
+test('another page can be given, or the note to put it under; something that is not mail is refused', function () {
     $pdo = fresh_db();
     eq('Inbox', Mail::add($pdo, file_get_contents(MAIL . '/plain.eml'), 'Inbox')['page']);
     eq(2, count(Read::page($pdo, 'Inbox')['blocks']));
+    $p = new_id();
+    $b = new_id();
+    Ops::apply($pdo, [['op' => 'create', 'kind' => 'page', 'id' => $p, 'title' => 'Project'], ['op' => 'create', 'id' => $b, 'parent' => $p, 'text' => 'Talk to Signe']]);
+    $r = Mail::add($pdo, file_get_contents(MAIL . '/mixed.eml'), null, $b);
+    eq('Project', $r['page']);
+    eq($b, Nodes::get($pdo, $r['id'])['parent'], 'under the block it was dropped onto');
+    eq('Project', Mail::add($pdo, file_get_contents(MAIL . '/html.eml'), null, $p)['page']);
+    eq(404, throws(fn() => Mail::add($pdo, file_get_contents(MAIL . '/attachments.msg'), null, new_id()), HttpError::class)->status);
     $e = throws(fn() => Mail::add($pdo, file_get_contents(MAIL . '/not-mail.eml')), HttpError::class);
     eq([422, 'not_mail'], [$e->status, $e->codeName]);
 });

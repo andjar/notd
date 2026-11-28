@@ -2,7 +2,9 @@
 // in the command palette picks the file, uploads it in pieces, and then has
 // the server import it a few seconds at a time, saying how far it has got. An
 // import that was interrupted (the window closed, the computer asleep) goes on
-// when notd is opened again.
+// when notd is opened again. Each folder of the archive is a page, "Outlook
+// archive/Inbox", which shows its e-mails by month, newest first (a layout: the
+// e-mails are the page's notes, shown another way; open one to see the rest).
 
 const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
@@ -10,6 +12,15 @@ export function activate(notd) {
   let running = false;
 
   const say = (text, opts = {}) => notd.notice(text, opts);
+
+  notd.layouts.kind({ id: 'folder', match: (page) => page.title.startsWith('Outlook archive/') });
+  notd.layouts.view({
+    id: 'folder', on: 'pst.folder', place: 'body', order: 10,
+    query: ({ page }) => `parent:${page.id} group:date:month sort:-date`,
+    pageSize: 500,
+    where: false,
+    empty: 'No e-mails in this folder.',
+  });
 
   /** Steps through an import until it is done. */
   async function run(status) {

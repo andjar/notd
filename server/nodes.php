@@ -18,20 +18,12 @@ function title_key(string $title): string
 /** A title as stored: NFC, spaces trimmed and collapsed. Throws when it cannot be a title. */
 function clean_title(string $title): string
 {
-    if (!mb_check_encoding($title, 'UTF-8')) {
-        throw new HttpError(400, 'bad_title', 'A title must be valid UTF-8.');
-    }
+    fail_if(!mb_check_encoding($title, 'UTF-8'), 400, 'bad_title', 'A title must be valid UTF-8.');
     $t = trim(preg_replace('/\s+/u', ' ', $title) ?? '');
     $t = Normalizer::normalize($t, Normalizer::FORM_C) ?: $t;
-    if ($t === '') {
-        throw new HttpError(400, 'bad_title', 'A title cannot be empty.');
-    }
-    if (mb_strlen($t) > TITLE_MAX) {
-        throw new HttpError(400, 'bad_title', 'A title can be at most ' . TITLE_MAX . ' characters.');
-    }
-    if (preg_match('/[\x00-\x1F\x7F\[\]]/u', $t)) {
-        throw new HttpError(400, 'bad_title', 'A title cannot contain control characters or square brackets.');
-    }
+    fail_if($t === '', 400, 'bad_title', 'A title cannot be empty.');
+    fail_if(mb_strlen($t) > TITLE_MAX, 400, 'bad_title', 'A title can be at most ' . TITLE_MAX . ' characters.');
+    fail_if(preg_match('/[\x00-\x1F\x7F\[\]]/u', $t), 400, 'bad_title', 'A title cannot contain control characters or square brackets.');
     return $t;
 }
 
@@ -72,12 +64,8 @@ final class Nodes
     public static function createBlock(PDO $pdo, string $parentId, string $text, string $sortKey, ?string $id = null): array
     {
         $parent = self::get($pdo, $parentId);
-        if ($parent === null) {
-            throw new HttpError(404, 'not_found', "No node $parentId to add a block to.");
-        }
-        if ($parent['kind'] !== 'block' && $parent['kind'] !== 'page') {
-            throw new HttpError(400, 'bad_parent', "A {$parent['kind']} cannot have blocks.");
-        }
+        fail_if($parent === null, 404, 'not_found', "No node $parentId to add a block to.");
+        fail_if($parent['kind'] !== 'block' && $parent['kind'] !== 'page', 400, 'bad_parent', "A {$parent['kind']} cannot have blocks.");
         $id = self::checkNewId($pdo, $id);
         $now = now_ms();
         $pdo->prepare('INSERT INTO nodes (id, kind, parent_id, page_id, sort_key, text, created, updated) VALUES (?, \'block\', ?, ?, ?, ?, ?, ?)')
@@ -132,9 +120,7 @@ final class Nodes
 
     public static function checkText(string $text): string
     {
-        if (!mb_check_encoding($text, 'UTF-8')) {
-            throw new HttpError(400, 'bad_text', 'Text must be valid UTF-8.');
-        }
+        fail_if(!mb_check_encoding($text, 'UTF-8'), 400, 'bad_text', 'Text must be valid UTF-8.');
         return $text;
     }
 
@@ -143,12 +129,8 @@ final class Nodes
         if ($id === null) {
             return new_id();
         }
-        if (!is_id($id)) {
-            throw new HttpError(400, 'bad_id', "\"$id\" is not a lower-case UUID.");
-        }
-        if (self::get($pdo, $id) !== null) {
-            throw new HttpError(409, 'id_taken', "A node with id $id already exists.");
-        }
+        fail_if(!is_id($id), 400, 'bad_id', "\"$id\" is not a lower-case UUID.");
+        fail_if(self::get($pdo, $id) !== null, 409, 'id_taken', "A node with id $id already exists.");
         return $id;
     }
 }

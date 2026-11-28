@@ -19,9 +19,7 @@ final class Ops
      */
     public static function apply(PDO $pdo, array $ops): array
     {
-        if (!array_is_list($ops) || count($ops) > OPS_MAX) {
-            throw new HttpError(400, 'bad_request', '"ops" must be a list of at most ' . OPS_MAX . ' operations.');
-        }
+        fail_if(!array_is_list($ops) || count($ops) > OPS_MAX, 400, 'bad_request', '"ops" must be a list of at most ' . OPS_MAX . ' operations.');
         return Db::write($pdo, function (PDO $pdo) use ($ops): array {
             $results = [];
             foreach ($ops as $i => $op) {
@@ -42,14 +40,10 @@ final class Ops
 
     private static function applyOne(PDO $pdo, mixed $op): array
     {
-        if (!is_array($op) || !is_string($op['op'] ?? null)) {
-            throw new HttpError(400, 'bad_request', 'an operation must be an object with "op".');
-        }
+        fail_if(!is_array($op) || !is_string($op['op'] ?? null), 400, 'bad_request', 'an operation must be an object with "op".');
         $opId = $op['opId'] ?? null;
         if ($opId !== null) {
-            if (!is_string($opId) || $opId === '' || strlen($opId) > 100) {
-                throw new HttpError(400, 'bad_request', '"opId" must be a string of at most 100 characters.');
-            }
+            fail_if(!is_string($opId) || $opId === '' || strlen($opId) > 100, 400, 'bad_request', '"opId" must be a string of at most 100 characters.');
             $seen = $pdo->prepare('SELECT 1 FROM applied_ops WHERE op_id = ?');
             $seen->execute([$opId]);
             if ($seen->fetchColumn()) {
@@ -96,13 +90,9 @@ final class Ops
     private static function edit(PDO $pdo, array $op): string
     {
         $node = self::existing($pdo, self::str($op, 'id'));
-        if (!array_key_exists('text', $op) && !array_key_exists('title', $op)) {
-            throw new HttpError(400, 'bad_request', 'an edit needs "text" or "title".');
-        }
+        fail_if(!array_key_exists('text', $op) && !array_key_exists('title', $op), 400, 'bad_request', 'an edit needs "text" or "title".');
         if (array_key_exists('title', $op)) {
-            if (!isset($node['title'])) {
-                throw new HttpError(400, 'bad_request', 'only pages have a title.');
-            }
+            fail_if(!isset($node['title']), 400, 'bad_request', 'only pages have a title.');
             $title = clean_title(self::str($op, 'title'));
             $other = Nodes::byTitle($pdo, $title);
             if ($other !== null && $other['id'] !== $node['id']) {
@@ -120,19 +110,13 @@ final class Ops
     private static function move(PDO $pdo, array $op): string
     {
         $node = self::existing($pdo, self::str($op, 'id'));
-        if ($node['kind'] !== 'block') {
-            throw new HttpError(400, 'bad_request', 'only blocks can be moved.');
-        }
+        fail_if($node['kind'] !== 'block', 400, 'bad_request', 'only blocks can be moved.');
         $parent = self::existing($pdo, self::str($op, 'parent'));
-        if ($parent['kind'] !== 'block' && $parent['kind'] !== 'page') {
-            throw new HttpError(400, 'bad_parent', "a {$parent['kind']} cannot have blocks.");
-        }
+        fail_if($parent['kind'] !== 'block' && $parent['kind'] !== 'page', 400, 'bad_parent', "a {$parent['kind']} cannot have blocks.");
         $st = $pdo->prepare('WITH RECURSIVE up(id, parent_id) AS (SELECT id, parent_id FROM nodes WHERE id = ?
             UNION ALL SELECT n.id, n.parent_id FROM nodes n JOIN up ON n.id = up.parent_id) SELECT 1 FROM up WHERE id = ?');
         $st->execute([$parent['id'], $node['id']]);
-        if ($st->fetchColumn()) {
-            throw new HttpError(409, 'cycle', 'a block cannot move into itself or its own children.');
-        }
+        fail_if($st->fetchColumn(), 409, 'cycle', 'a block cannot move into itself or its own children.');
         $sort = self::sortKey($pdo, $op, $parent['id'], $node['id']);
         $pdo->prepare('UPDATE nodes SET parent_id = ?, sort_key = ? WHERE id = ?')->execute([$parent['id'], $sort, $node['id']]);
         if ($parent['page'] !== $node['page']) {
@@ -159,9 +143,7 @@ final class Ops
     private static function collapse(PDO $pdo, array $op): string
     {
         $node = self::existing($pdo, self::str($op, 'id'));
-        if (!is_bool($op['collapsed'] ?? null)) {
-            throw new HttpError(400, 'bad_request', '"collapsed" must be true or false.');
-        }
+        fail_if(!is_bool($op['collapsed'] ?? null), 400, 'bad_request', '"collapsed" must be true or false.');
         $pdo->prepare('UPDATE nodes SET collapsed = ? WHERE id = ?')->execute([(int) $op['collapsed'], $node['id']]);
         self::changed($pdo, 'collapse', $node['id']);
         return $node['id'];
@@ -186,9 +168,7 @@ final class Ops
     {
         if (isset($op['sort'])) {
             $sort = self::str($op, 'sort');
-            if (!SortKeys::isValid($sort)) {
-                throw new HttpError(400, 'bad_sort', "\"$sort\" is not a sort key.");
-            }
+            fail_if(!SortKeys::isValid($sort), 400, 'bad_sort', "\"$sort\" is not a sort key.");
             return $sort;
         }
         $st = $pdo->prepare('SELECT MAX(sort_key) FROM nodes WHERE parent_id = ? AND id IS NOT ?');
@@ -214,9 +194,7 @@ final class Ops
     private static function existing(PDO $pdo, string $id): array
     {
         $node = Nodes::get($pdo, $id);
-        if ($node === null) {
-            throw new HttpError(404, 'not_found', "no node $id.");
-        }
+        fail_if($node === null, 404, 'not_found', "no node $id.");
         return $node;
     }
 
@@ -228,9 +206,7 @@ final class Ops
             }
             throw new HttpError(400, 'bad_request', "\"$key\" is missing.");
         }
-        if (!is_string($op[$key])) {
-            throw new HttpError(400, 'bad_request', "\"$key\" must be a string.");
-        }
+        fail_if(!is_string($op[$key]), 400, 'bad_request', "\"$key\" must be a string.");
         return $op[$key];
     }
 }

@@ -13,8 +13,8 @@ Everything beyond notes, links, search, queries, files and export is a plugin, i
 | `excalidraw` | Drawings: **/Drawing** opens [Excalidraw](https://excalidraw.com) over the page; the drawing is saved as an SVG picture with the drawing inside it, so it shows in notes and the export like any image, and a click opens it again. Logseq drawings (`.excalidraw` files) open the same way. See [Excalidraw](excalidraw/). |
 | `git` | Version history: a minute after you stop typing (`git_delay`), the Markdown export is committed to a git repository (`git_dir`, default `history/` in the data folder). A History section under each page lists its versions; look at one and restore it. Needs the `git` program on the server. |
 | `kanban` | Boards: `{{kanban}}` in a block shows tasks as cards in columns by state, or any notes a query finds by a field (`group:stage`). Drag a card to another column to change its keyword or field. Needs `tasks` for boards of tasks. See [Kanban](kanban/). |
-| `mail` | E-mail into notes: a message dragged from Outlook (`.msg`), an `.eml` file (Gmail, the new Outlook, Thunderbird…), a raw message pasted from Gmail's "Show original", or one piped in by a mail server becomes a folded note on today's journal, with its attachments stored. See [Mail](mail/). |
-| `pst` | Outlook archives: **Import an Outlook archive (.pst)** puts every e-mail of a `.pst` file on the journal day it was sent, with its folder, attachments and attached e-mails; big archives go in a few seconds at a time. Also a command-line tool. See [Outlook archive](pst/). |
+| `mail` | E-mail into notes: a message dragged from Outlook (`.msg`), an `.eml` file (Gmail, the new Outlook, Thunderbird…), a raw message pasted from Gmail's "Show original", or one piped in by a mail server becomes a folded note, with its attachments stored: under the note it was dropped onto, or on the page "Mail", which shows e-mails by month. Each shows on the day it was sent, too. See [Mail](mail/). |
+| `pst` | Outlook archives: **Import an Outlook archive (.pst)** makes each folder of a `.pst` file a page, `Outlook archive/Inbox`, that shows its e-mails by month, with their attachments and attached e-mails; each e-mail shows on the day it was sent, too. Big archives go in a few seconds at a time. Also a command-line tool. See [Outlook archive](pst/). |
 | `rss` | Feeds in notes: a block with `{feed:: https://…}` gets the feed's new items under it, each once, shown by day or by hour through the block's view. Feeds are read every hour (`rss_every`, in minutes) and straight away when the address is written. See [RSS](rss/). |
 | `tasks` | TODO/DOING/WAITING/DONE/CANCELLED with a checkbox, start, scheduled, deadline and done times, the `task:` query filter and an agenda on journal pages. Read `plugins/tasks/` as an example: it uses syntax, commands, a panel, an indexer and a filter. |
 
@@ -71,7 +71,7 @@ export function activate(notd) {
 | `go(title, block)` | Opens a page. |
 | `on(event, fn)` | Listens for `route`, `page`, `saving` and `renamed`. |
 | `notice(text, { error, sticky })` | Shows a short message in the bar above the page for a few seconds (an error a little longer, a sticky one until the next message). |
-| `files.register({ accept(file), handle(file, { block }) })` | Takes files of a kind of its own when they are pasted, dropped or picked, instead of having them stored: `handle` returns the text to put in the block (`block` is null when the file was dropped onto the page), or `''`. With `acceptText(text)` and `handleText(text, { block })` it takes pasted text of its kind too, instead of having it typed in. The mail plugin takes `.eml` and `.msg` files, and pasted raw messages, this way. |
+| `files.register({ accept(file), handle(file, { block, page }) })` | Takes files of a kind of its own when they are pasted, dropped or picked, instead of having them stored: `block` is the id of the note the file went into or was dropped onto (a block, or a note in a view; null when it was dropped onto the page), `page` the page (`{ id, title }`), and `handle` returns the text to put in the block, or `''`. With `acceptText(text)` and `handleText(text, { block, page })` it takes pasted text of its kind too, instead of having it typed in. The mail plugin takes `.eml` and `.msg` files, and pasted raw messages, this way, and adds each as a note under `block` (or at the end of `page`). |
 | `layouts.kind({ id, match(page, ctx) })` | Adds a kind of page (registered as `<plugin>.<id>`), for views to be shown on. See [Layouts](#layouts-what-pages-show). |
 | `layouts.view({ id, on, place, order, when, ... })` | Adds a view on a kind of page; `layouts.remove(id)` takes it away. |
 | `layouts.show(el, view)` | Draws a view anywhere (a panel, a widget) with the same renderer, kept up to date. |
@@ -80,7 +80,7 @@ export function activate(notd) {
 
 ## Layouts: what pages show
 
-What a page shows around its own notes is a list of **views**, chosen by the **kinds of page** it is. A kind is a test on the page; a view is where notes come from (a query, or a loader) and how they are shown. The core's kinds and views are in `client/layouts.js`: `page` (every page: the pages under it, linked references) and `day` (a journal date: the notes dated on it). The tasks plugin adds **To do** to today the same way:
+What a page shows around its own notes is a list of **views**, chosen by the **kinds of page** it is. A kind is a test on the page; a view is where notes come from (a query, or a loader) and how they are shown. The core's kinds and views are in `client/layouts.js`: `page` (every page: the pages under it, linked references), `day` (a journal date: the notes dated on it) and `big` (a page of more than 2,000 notes, too big to load whole: its top-level notes, 500 at a time). The tasks plugin adds **To do** to today the same way:
 
 ```js
 notd.layouts.view({
@@ -100,13 +100,23 @@ notd.layouts.view({ id: 'open', on: 'myplugin.project', title: 'Open tasks',
   query: ({ page }) => `task:open page:"${page.title}" sort:deadline`, where: false });
 ```
 
+A view placed in the `body` is shown instead of the page's outline: the page's own notes, shown another way. The pst plugin shows each folder of an Outlook archive by month like this (the e-mails are the notes at the top of the folder's page):
+
+```js
+notd.layouts.kind({ id: 'folder', match: (page) => page.title.startsWith('Outlook archive/') });
+notd.layouts.view({ id: 'folder', on: 'pst.folder', place: 'body', order: 10,
+  query: ({ page }) => `parent:${page.id} group:date:month sort:-date`, pageSize: 500, where: false });
+```
+
+The first body view, by order, is shown; zoomed into a block, the page shows the block as an outline again. A page too big to load whole always has one, the core's `big` view, unless a plugin's comes first.
+
 A view takes:
 
 | Option | What it does |
 |---|---|
 | `on` | The kind of page, or a list of kinds: `page`, `day`, or `<plugin>.<id>`. |
-| `place`, `order` | `before` or `after` the page's own notes (after by default), and the order among the views there (low first). |
-| `when(ctx)` | Leaves the view out when it returns false. `ctx` is `{ page, journal, zoom }`: `journal` is true for a day shown in the journal, `zoom` is the block zoomed into. |
+| `place`, `order` | `before` or `after` the page's own notes (after by default), or `body`: instead of them; and the order among the views there (low first). |
+| `when(ctx)` | Leaves the view out when it returns false. `ctx` is `{ page, journal, zoom, big, size }`: `journal` is true for a day shown in the journal, `zoom` is the block zoomed into, `big` is true for a page too big to load whole, which has `size` notes. A kind's `match(page, ctx)` gets the same. |
 | `query` | A query string, or `(ctx) => string`. |
 | `load(ctx)` | Instead of a query: a promise of nodes, or of groups `{ value, nodes, href }` (a group with `href` has a link as its heading). |
 | `group(node, ctx)`, `sort(a, b, ctx)` | Groups worked out in the browser, in the order they first come, and the order within each. |
@@ -116,6 +126,7 @@ A view takes:
 | `empty` | What to say when nothing is found; `null` hides the view then. |
 | `where` | `false` leaves out the page each note is on (a dot before the note opens it instead). |
 | `strip` | A field to leave out of each note, or `(node, ctx) => key`, when a heading says it already. |
+| `pageSize` | Shows a query's notes this many at a time, with **Previous** and **Next** (the query gets `limit:` and `offset:`). |
 
 Views run again a moment after notes change, and only while they are on screen or near it, so a long journal stays quick.
 

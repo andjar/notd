@@ -10,9 +10,12 @@
 //                  title: 'Dated this day', query: ({ page }) => `on:${page.title}` });
 //
 // A view's on is a kind's id, or a list of them; place is 'before' or 'after'
-// the tree (after by default); order sorts views in a place (low first); when
-// (ctx) can leave a view out, where ctx is { page, journal, zoom }. The rest is
-// what ui/view.js takes.
+// the tree (after by default), or 'body': in place of the tree, the page's notes
+// shown some other way (the first such view, by order, wins; zoomed into a block,
+// the tree is back); order sorts views in a place (low first); when (ctx) can
+// leave a view out. ctx is { page, journal, zoom, big, size }: big is true for a
+// page too big to load whole (size is how many notes it has). The rest is what
+// ui/view.js takes.
 
 const kinds = new Map();
 const views = new Map();

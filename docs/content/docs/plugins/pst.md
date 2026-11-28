@@ -1,7 +1,7 @@
 ---
 title: "Outlook archive"
 weight: 22
-description: "Import an Outlook archive (.pst): every e-mail becomes a note on the day it was sent."
+description: "Import an Outlook archive (.pst): each folder becomes a page of e-mails by month, and each e-mail shows on the day it was sent."
 ---
 
 The pst plugin imports an Outlook data file (`.pst`), such as an archive Outlook made with **File** › **Cleanup tools** › **Archive**, or one exported with **Open & Export** › **Import/Export**. Every e-mail in it becomes the same note a dragged-in message does (see [Mail](../mail/)): `Email: <subject> #mail`, folded, with its sender, recipients, text, attachments and attached e-mails.
@@ -23,22 +23,23 @@ Importing the same archive twice, or two archives that share messages, adds noth
 
 ## Where the e-mails go
 
-Each e-mail is a note on the journal page of the day it was sent, with the Outlook folder it was in as a field:
+Each folder of the archive becomes a page under **Outlook archive**, and its e-mails are the notes at the top of that page: the Inbox is the page `Outlook archive/Inbox`, a folder in it is `Outlook archive/Inbox/Projects` (a page under the Inbox's page). The page **Outlook archive** lists the folders, and each folder's page lists its subfolders.
+
+A folder's page shows its e-mails by month, newest first, 500 at a time, instead of as an outline; open one to read it, or zoom into it to see and edit what is under it. Each e-mail also shows in the journal on the day it was sent, among the notes dated that day, because of its date:
 
 ```text
 Email: New OBA's #mail
-{from:: Dennis.Lee@ENRON.com} {date:: 2001-10-22 15:06} {folder:: Inbox/Projects}
+{from:: Dennis.Lee@ENRON.com} {date:: 2001-10-22 15:06}
 ```
 
-That is only where the notes are kept: one page per day, so no page grows to thousands of blocks. To see the archive another way, use a [query or a view](../../guide/#views-showing-a-blocks-children-another-way):
+For other ways to see the archive, use a [query or a view](../../guide/#views-showing-a-blocks-children-another-way):
 
 ```text
-{{query tag:mail folder:Inbox group:date:month sort:-date limit:500}}    the Inbox, by month
-{{query tag:mail from:kari@example.no sort:-date}}                       everything from one person
-{{query tag:mail folder:"Inbox/Projects" view:table columns:from,date}}  one folder as a table
+{{query tag:mail from:kari@example.no sort:-date}}                               everything from one person
+{{query tag:mail page:"Outlook archive/Inbox" view:table columns:from,date}}     one folder as a table
 ```
 
-Times are on the notebook's clock (the `timezone` setting). An e-mail without a readable date goes to a page called “Outlook archive”.
+Times are on the notebook's clock (the `timezone` setting). An e-mail without a readable date is under “(no date)” at the end of its folder.
 
 ## What is imported
 

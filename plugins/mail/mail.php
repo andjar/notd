@@ -5,8 +5,8 @@
 //   php plugins/mail/mail.php < message.eml          (what a mail server does)
 //   php plugins/mail/mail.php --page "Inbox" message.eml
 //
-// An .eml or an Outlook .msg. Each becomes a note on today's journal page (or --page), once: a message that
-// is there already is left alone. The exit status is what mail servers expect:
+// An .eml or an Outlook .msg. Each becomes a note on the page "Mail" (or --page), once: a message that
+// is there already is left alone. Its {date:: …} shows it on the day it was sent in the journal, too. The exit status is what mail servers expect:
 //   0   added, or there already
 //   65  not an e-mail message (EX_DATAERR)
 //   75  notd is busy (the database is locked): try again later (EX_TEMPFAIL)

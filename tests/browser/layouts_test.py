@@ -1,7 +1,9 @@
 """Layouts: a journal day is a date, and shows every note dated on it (any field
 whose value is that day), grouped by the field, big groups folded; a day with
 only dated notes is in the journal too. A plugin can add a kind of page and a
-view on it, and take it away again."""
+view on it, and take it away again. A view placed in the body takes the
+outline's place, some notes at a time; a page too big to load whole shows its
+top-level notes that way, and opening one shows its branch as a tree."""
 import datetime
 from support import Server, browser, open_page, test, run
 
@@ -87,6 +89,65 @@ def a_plugin_adds_a_kind_of_page_and_a_view_on_it():
             page.wait_for_selector('[data-view="demo.work"]')
             page.evaluate("window.notd.forPlugin('demo').layouts.remove('work')")
             page.wait_for_selector('[data-view="demo.work"]', state='detached')
+            assert errors == [], errors
+    finally:
+        s.stop()
+
+
+@test
+def a_body_view_takes_the_outlines_place():
+    s = Server()
+    setup(s, datetime.date.today().isoformat(), '2026-01-01')
+    try:
+        with browser() as b:
+            errors = []
+            page = open_page(b, s.url + '#/page/Work', errors)
+            page.wait_for_selector(f'.block[data-id="{TASK}"]')
+            page.evaluate("""() => window.notd.forPlugin('demo').layouts.view({ id: 'list', on: 'page', place: 'body',
+                when: ({ page }) => page.title === 'Work', query: ({ page }) => `parent:${page.id} sort:order`, pageSize: 2, where: false })""")
+            body = '.page-views.body [data-view="demo.list"]'
+            page.wait_for_selector(f'{body} .query-item')
+            assert page.locator('.outline:visible').count() == 0, 'the tree is not shown'
+            first = [t.split('\n')[0] for t in page.locator(f'{body} .query-text').all_inner_texts()]
+            assert 'Send the report' in first[0] and first[1].startswith('Tiles arrive'), first
+            page.click(f'{body} .view-pager button:text("Next 2")')
+            page.wait_for_selector(f'{body} .query-text:has-text("Old invoice")')
+            assert page.inner_text(f'{body} .view-pager span') == '3–4'
+            page.click(f'{body} .query-item:has-text("Old invoice") .query-open')       # open one: its tree
+            page.wait_for_selector('.crumbs')
+            assert page.locator('.page-views.body [data-view]').count() == 0
+            page.goto(s.url + '#/page/Work')
+            page.wait_for_selector(f'{body} .query-item')
+            page.evaluate("window.notd.forPlugin('demo').layouts.remove('list')")           # gone: the tree is back
+            page.wait_for_selector(f'.block[data-id="{TASK}"]')
+            assert errors == [], errors
+    finally:
+        s.stop()
+
+
+@test
+def a_page_too_big_to_load_whole_shows_its_notes_some_at_a_time():
+    s = Server()
+    big = '01900000-0000-7000-8000-0000000000b9'
+    first = '01900000-0000-7000-8000-0000000000ba'
+    s.ops({'op': 'create', 'kind': 'page', 'id': big, 'title': 'Log'},
+          {'op': 'create', 'id': first, 'parent': big, 'text': 'Entry 0000', 'sort': 'a0'},
+          {'op': 'create', 'parent': first, 'text': 'what happened first'})
+    for entries in (range(1, 1001), range(1001, 2000)):                                     # 2,001 blocks in all
+        s.ops(*[{'op': 'create', 'parent': big, 'text': f'Entry {i:04d}'} for i in entries])
+    try:
+        with browser() as b:
+            errors = []
+            page = open_page(b, s.url + '#/page/Log', errors)
+            view = '.page-views.body [data-view=big]'
+            page.wait_for_selector(f'{view} .query-note:has-text("This page has 2,001 notes")')
+            assert page.locator(f'{view} .query-item').count() == 500
+            assert page.locator('.outline .block').count() == 0, 'no tree of 2,001 blocks'
+            page.click(f'{view} .view-pager button:text("Next 500")')
+            page.wait_for_selector(f'{view} .query-text:text("Entry 0500")')
+            page.goto(s.url + f'#/page/Log/{first}')                                       # open one: its branch, as a tree
+            page.wait_for_selector('.block .content:text("what happened first")')
+            assert page.locator('.outline .block').count() == 2
             assert errors == [], errors
     finally:
         s.stop()
