@@ -281,7 +281,7 @@ function onLastLine(el) {
 }
 
 /** Where in the raw text a click landed, estimated from the drawn text. */
-function clickOffset(e, content, raw) {
+export function clickOffset(e, content, raw) {
   let node = null;
   let offset = 0;
   if (document.caretPositionFromPoint) {

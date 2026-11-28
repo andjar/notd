@@ -78,6 +78,7 @@ test('sort:order is the order in the outline; offset skips', function () {
     eq(['Dune', 'Alien', 'Heat'], q($pdo, 'page:Library sort:order limit:3'));
     eq(['Heat', 'Arrival'], q($pdo, 'page:Library sort:order limit:2 offset:2'));
     eq(['plain', 'Østfold'], q($pdo, 'page:Library sort:-order limit:2'));
+    eq([true, false], [Query::run($pdo, 'page:Library limit:6')['more'], Query::run($pdo, 'page:Library limit:7')['more']], 'more past the limit');
 });
 
 test('results carry their fields and page title', function () {

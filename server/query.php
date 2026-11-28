@@ -91,18 +91,23 @@ final class Query
         ];
     }
 
-    /** Runs a query: ['nodes' => [...]] or, with group:, ['groups' => [['value' =>, 'nodes' => []]]]; plus 'options'. */
+    /**
+     * Runs a query: ['nodes' => [...]] or, with group:, ['groups' => [['value' =>, 'nodes' => []]]]; plus 'options',
+     * and 'more': whether there are more past the limit.
+     */
     public static function run(PDO $pdo, string $q): array
     {
         $c = self::compile($q);
         $st = $pdo->prepare("SELECT n.*, p.title AS page_title FROM nodes n LEFT JOIN nodes p ON p.id = n.page_id
-            WHERE {$c['where']} ORDER BY {$c['order']} LIMIT " . $c['limit'] . ' OFFSET ' . $c['offset']);
+            WHERE {$c['where']} ORDER BY {$c['order']} LIMIT " . ($c['limit'] + 1) . ' OFFSET ' . $c['offset']);
         $st->execute([...$c['params'], ...$c['orderParams']]);
         $rows = $st->fetchAll();
+        $more = count($rows) > $c['limit'];
+        $rows = array_slice($rows, 0, $c['limit']);
         $fields = self::fieldsOf($pdo, array_column($rows, 'id'));
         $nodes = array_map(fn($row) => Nodes::shape($row) + ['pageTitle' => $row['page_title'], 'fields' => $fields[$row['id']] ?? (object) []], $rows);
         if ($c['group'] === null) {
-            return ['nodes' => $nodes, 'options' => (object) $c['options']];
+            return ['nodes' => $nodes, 'options' => (object) $c['options'], 'more' => $more];
         }
         [$field, $by] = explode(':', $c['group'] . ':');      // group:published:day groups by the first 10 characters
         $cut = ['year' => 4, 'month' => 7, 'day' => 10, 'hour' => 13][$by] ?? null;
@@ -121,7 +126,7 @@ final class Query
             unset($groups['']);
             $groups[''] = $none;
         }
-        return ['groups' => array_values($groups), 'options' => (object) $c['options']];
+        return ['groups' => array_values($groups), 'options' => (object) $c['options'], 'more' => $more];
     }
 
     /** [sql, params] for one filter. */

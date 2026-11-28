@@ -1,7 +1,8 @@
 """Views: a block with {view:: ...} shows its children through that view (here
 by day and hour) instead of as the tree. The keys skip them, Enter at its end
 makes a sibling, zooming into it shows the tree, and taking the view out of its
-text brings the tree back."""
+text brings the tree back. A note in a view is the note itself: a click on its
+text edits it in place."""
 from support import Server, browser, open_page, test, run
 
 P = '01900000-0000-7000-8000-0000000000e1'
@@ -90,6 +91,42 @@ def zooming_in_shows_the_tree_and_the_view_can_be_taken_out():
             page.wait_for_selector(f'.block[data-id="{A}"]')                       # the tree is back
             assert 'edited' in page.inner_text(f'.block[data-id="{A}"] .content')
             assert page.locator(f'.block[data-id="{V}"] .query').count() == 0
+            assert errors == [], errors
+    finally:
+        s.stop()
+
+
+@test
+def a_note_in_a_view_is_edited_in_place():
+    s = Server()
+    setup(s)
+    try:
+        with browser() as b:
+            errors = []
+            page = open_page(b, s.url + '#/page/Reading', errors)
+            row = f'.block[data-id="{V}"] li[data-node="{A}"]'
+            page.wait_for_selector(f'{row} .query-text')
+            page.click(f'{row} .query-text', position={'x': 4, 'y': 8})
+            page.wait_for_selector(f'{row}.editing')
+            assert page.text_content(f'{row} .query-text') == 'Alpha {published:: 2026-11-27 09:15}', 'the raw text, with its field'
+            page.keyboard.press('Home')
+            page.keyboard.type('Read: ')
+            page.keyboard.press('Control+z')                      # the box's own undo, not the page's
+            page.keyboard.type('Read: ')
+            page.keyboard.press('Enter')                          # saves
+            page.wait_for_selector(f'{row}:not(.editing) .query-text:text("Read: Alpha")')
+            page.wait_for_function(f"""() => fetch('api/v1/page?title=Reading').then((r) => r.json())
+                .then((p) => p.blocks.find((b) => b.id === '{A}').text === 'Read: Alpha {{published:: 2026-11-27 09:15}}')""")
+            assert page.locator(f'.block[data-id="{V}"] li[data-node]').count() == 4, 'the view is drawn again, the same notes'
+
+            page.click(f'{row} .query-text', position={'x': 4, 'y': 8})        # Escape saves too; a new line with Shift+Enter
+            page.keyboard.press('End')
+            page.keyboard.press('Shift+Enter')
+            page.keyboard.type('a second line')
+            page.keyboard.press('Escape')
+            page.wait_for_function(f"""() => fetch('api/v1/page?title=Reading').then((r) => r.json())
+                .then((p) => p.blocks.find((b) => b.id === '{A}').text.endsWith('\\na second line'))""")
+            assert page.locator('.block.editing').count() == 0, 'the outline was not edited'
             assert errors == [], errors
     finally:
         s.stop()

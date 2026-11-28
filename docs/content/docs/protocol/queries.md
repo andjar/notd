@@ -40,7 +40,7 @@ The words `sort`, `limit`, `group`, `view` and `columns` are therefore not usabl
 
 ## Results
 
-Without `group:`, the result is `{"nodes": [...], "options": {...}}`. Each node has the usual keys plus `pageTitle` and `fields`, an object of every field on it: `{"rating": ["4"]}`. With `group:`, it is `{"groups": [{"value": "movie", "nodes": [...]}, ...]}`, groups in order of their value and nodes without the field last (with `"value": null`).
+Without `group:`, the result is `{"nodes": [...], "options": {...}, "more": false}`; `more` says whether there are more results past the limit (the next ones are at `offset:`). Each node has the usual keys plus `pageTitle` and `fields`, an object of every field on it: `{"rating": ["4"]}`. With `group:`, it is `{"groups": [{"value": "movie", "nodes": [...]}, ...]}`, groups in order of their value and nodes without the field last (with `"value": null`).
 
 A query that cannot be understood is refused with `400` and the code `bad_query`, with a message that says why.
 
@@ -88,6 +88,17 @@ GET /api/v1/query?q=page:films%20group:type%20sort:rating
 ```response
 200
 {"groups": [{"value": "book", "nodes": ["…"]}, {"value": "movie", "nodes": [{"text": "Heat {type::movie} {rating:: 3}"}, "…"]}], "options": {}}
+```
+
+A page's notes in the order of the outline, one at a time:
+
+```request
+GET /api/v1/query?q=page:films%20sort:order%20limit:1%20offset:1
+```
+
+```response
+200
+{"nodes": [{"text": "Heat {type::movie} {rating:: 3}"}], "options": {}, "more": true}
 ```
 
 ```request
