@@ -128,7 +128,7 @@ A view takes:
 | `strip` | A field to leave out of each note, or `(node, ctx) => key`, when a heading says it already. |
 | `pageSize` | Shows a query's notes this many at a time, with **Previous** and **Next** (the query gets `limit:` and `offset:`). |
 
-Views run again a moment after notes change, and only while they are on screen or near it, so a long journal stays quick.
+Views run again a moment after notes change, and only while they are on screen or near it, so a long journal stays quick. The notes a view shows can be edited in place: a click on a note's text (not on a link, a button, an element with `data-command`, or a widget) shows its raw text to edit, and the change goes to the server like any other; the view does not run again while a note in it is being edited.
 
 ## Server code
 

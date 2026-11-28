@@ -20,6 +20,7 @@ import { acceptFiles } from './attach.js';
 import { mountQuery } from './query.js';
 import { showView } from './view.js';
 import { layouts } from '../lib/layouts.js';
+import { notice } from '../lib/notice.js';
 
 export const outbox = new Outbox({
   send: (ops) => api.ops(ops),
@@ -125,13 +126,15 @@ export class PageScreen {
     new Drag(this.view, this.outline);
     this.slash?.list.el.remove();
     this.slash = new SlashMenu(this.editor);
+    const opened = zoom && this.outline.model.get(zoom);
+    if (this.announce && opened && !opened.text && !this.outline.model.hasChildren(zoom)) this.editor.edit(zoom, 'end');   // a new note, to write in
     const add = document.createElement('button');
     add.className = 'add-block';
-    add.textContent = blocks?.length ? '' : 'Click here to write';
-    add.hidden = !!zoom || this.bodied;
-    host.hidden = this.bodied;
+    add.textContent = this.bodied ? 'Add a note' : blocks?.length ? '' : 'Click here to write';
+    add.hidden = !!zoom;
+    host.hidden = !!this.bodied;
     add.setAttribute('aria-label', 'Add a block');
-    add.addEventListener('click', () => this.#addAtEnd());
+    add.addEventListener('click', () => (this.bodied ? this.#addAndOpen() : this.#addAtEnd()));
     this.root.append(add);
     this.before = Object.assign(document.createElement('div'), { className: 'page-views before' });
     this.body = Object.assign(document.createElement('div'), { className: 'page-views body' });
@@ -196,6 +199,17 @@ export class PageScreen {
       : this.outline.create({ parent: this.page.id, after: last?.id ?? null });
     this.root.querySelector('.add-block').textContent = '';
     this.editor.edit(id, 'end');
+  }
+
+  /** A new note at the end of a page shown as a view, opened on its own to write in. */
+  async #addAndOpen() {
+    const id = newId();
+    try {
+      await api.ops([{ op: 'create', id, parent: this.page.id, text: '' }]);
+    } catch (e) {
+      return notice(`The note was not added: ${e.message}`, { error: true });
+    }
+    location.hash = pageLink(this.page.title, id);
   }
 
   #missing(title) {

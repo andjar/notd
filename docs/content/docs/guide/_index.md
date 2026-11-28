@@ -30,7 +30,7 @@ Around its own notes, a page shows views that depend on what kind of page it is:
 - **A page of e-mails** (the page "Mail", and each folder of an imported Outlook archive) shows its e-mails by month, newest first, instead of as an outline (the mail and pst plugins).
 - **A page too big to load whole**, with more than 2,000 notes, shows the notes at its top level, in order, 500 at a time, with **Previous** and **Next**. Open one, with the dot before it, to see and edit what is under it as an outline.
 
-The notes are the same either way: each is kept under one parent, and a view only changes how they are shown. Zoomed into a block, a page shows just the block, as an outline. In the journal, days leave out the pages under them and their linked references, to keep the days short; open a day for those.
+The notes are the same either way: each is kept under one parent, and a view only changes how they are shown. So a note in a view is the note itself: click its text to edit it in place (Enter, Escape or clicking elsewhere saves it; Shift+Enter starts a new line), tick its task, or drop an e-mail onto it. To indent, move or add notes under it, open it with the dot before it: zoomed into a block, a page shows just the block, as an outline. On a page shown as a view, **Add a note** at the end adds one at the end of the page and opens it to write in. In the journal, days leave out the pages under them and their linked references, to keep the days short; open a day for those.
 
 What each kind of page shows is set in one place in the code, `client/layouts.js`, and plugins add kinds of page and views of their own (see [Plugins](../plugins/#layouts-what-pages-show)).
 

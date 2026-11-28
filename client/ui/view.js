@@ -28,11 +28,13 @@
 //
 // Views run again when notes change, a moment later and once for a batch, and
 // only when they are on screen or near it: one far down a long journal runs when
-// it is scrolled to.
+// it is scrolled to. The notes shown are the notes themselves: a click on one's
+// text edits it in place (ui/view-edit.js).
 
 import { api } from '../lib/api.js';
 import { remote } from '../lib/remote.js';
 import { pageLink, dayLabel } from '../lib/route.js';
+import { editableNotes } from './view-edit.js';
 
 const live = new Set();
 let again = 0;
@@ -70,12 +72,15 @@ const call = (v, ...args) => (typeof v === 'function' ? v(...args) : v);
  */
 export function showView(host, view, ctx) {
   host.classList.add('view');
+  if (!host.notdEditable) { host.notdEditable = true; editableNotes(host); }
   let asked = 0;
   host.notdRun = async () => {
+    if (host.notdEditing) { host.notdStale = true; return; }   // runs when the note being edited is left
     host.notdStale = false;
     const mine = ++asked;
     let groups;
     let options = {};
+    let more = false;
     const base = call(view.query, ctx);
     const q = base && view.pageSize ? `${base} limit:${view.pageSize} offset:${host.notdOffset ?? 0}` : base;
     try {
@@ -83,6 +88,7 @@ export function showView(host, view, ctx) {
         const r = await api.query(q);
         groups = r.groups ?? [{ value: undefined, nodes: r.nodes }];
         options = r.options ?? {};
+        more = !!r.more;
       } else {
         const got = (await view.load?.(ctx)) ?? [];
         groups = got.length && got[0].nodes ? got : [{ value: undefined, nodes: got }];
@@ -91,8 +97,8 @@ export function showView(host, view, ctx) {
       if (mine === asked) host.replaceChildren(el('p', { className: 'query-note error', textContent: `${q ?? view.title ?? ''}: ${e.message}` }));
       return;
     }
-    if (mine !== asked || !host.isConnected) return;          // a newer run, or gone
-    draw(host, view, ctx, groups, options, q ?? '');
+    if (mine !== asked || !host.isConnected || host.notdEditing) return;   // a newer run, gone, or a note is being edited
+    draw(host, view, ctx, groups, options, q ?? '', more);
   };
   live.add(host);
   near.observe(host);
@@ -100,7 +106,7 @@ export function showView(host, view, ctx) {
   return host.notdRun;
 }
 
-function draw(host, view, ctx, groups, options, q) {
+function draw(host, view, ctx, groups, options, q, more) {
   for (const g of groups) g.nodes = g.nodes.filter((n) => n.id !== view.skip);
   let all = groups.flatMap((g) => g.nodes);
   remote.remember(all.filter((n) => n.kind === 'block'));
@@ -135,21 +141,21 @@ function draw(host, view, ctx, groups, options, q) {
     }
     return [section(view.group ? g.label || '(none)' : heading(g.value, by, field), g.nodes, show, view.fold, 'h4', g.href)];
   });
-  const limit = Number(/(?:^|\s)limit:(\d+)/.exec(q)?.[1] ?? 100);
-  const more = view.pageSize ? pager(host, view.pageSize, all.length) : q && all.length >= limit ? el('p', { className: 'query-note', textContent: `The first ${all.length}${view.more ?? ''}.` }) : null;
+  const count = new Set(all.map((n) => n.id)).size;
+  const tail = view.pageSize ? pager(host, view.pageSize, count, more) : more ? el('p', { className: 'query-note', textContent: `The first ${count}${view.more ?? ''}.` }) : null;
   const empty = el('p', { className: 'query-note', textContent: view.empty ?? 'Nothing matches.' });
-  host.replaceChildren(...[head, ...(all.length ? body : view.empty === null ? [] : [empty]), more].filter(Boolean));
+  host.replaceChildren(...[head, ...(all.length ? body : view.empty === null ? [] : [empty]), tail].filter(Boolean));
 }
 
 /** Previous and Next for a view shown pageSize notes at a time; null when they all fit. */
-function pager(host, size, count) {
+function pager(host, size, count, more) {
   const at = host.notdOffset ?? 0;
-  if (!at && count < size) return null;
+  if (!at && !more) return null;
   const go = (offset) => { host.notdOffset = Math.max(0, offset); host.notdRun(); host.scrollIntoView({ block: 'start' }); };
   return el('p', { className: 'view-pager' },
     el('button', { type: 'button', textContent: `Previous ${size}`, disabled: !at, onclick: () => go(at - size) }),
     el('span', { textContent: count ? `${at + 1}–${at + count}` : 'No more' }),
-    el('button', { type: 'button', textContent: `Next ${size}`, disabled: count < size, onclick: () => go(at + size) }));
+    el('button', { type: 'button', textContent: `Next ${size}`, disabled: !more, onclick: () => go(at + size) }));
 }
 
 /** A group: a heading (a link with href) and its notes; folded (a <details>) when it has more than `fold`. */

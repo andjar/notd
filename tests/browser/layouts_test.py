@@ -118,6 +118,17 @@ def a_body_view_takes_the_outlines_place():
             assert page.locator('.page-views.body [data-view]').count() == 0
             page.goto(s.url + '#/page/Work')
             page.wait_for_selector(f'{body} .query-item')
+            page.click('.add-block:text("Add a note")')                                      # a new note, opened to write in
+            page.wait_for_selector('.crumbs')
+            page.wait_for_selector('.block.editing')
+            page.keyboard.type('Written on its own')
+            page.keyboard.press('Escape')
+            page.goto(s.url + '#/page/Work')
+            for shown in ('3–4', '5–6'):
+                page.click(f'{body} .view-pager button:text("Next 2")')
+                page.wait_for_selector(f'{body} .view-pager span:text("{shown}")')
+            page.wait_for_selector(f'{body} .query-text:text("Written on its own")')        # at the end of the page
+            assert page.is_disabled(f'{body} .view-pager button:text("Next 2")'), 'nothing after the last'
             page.evaluate("window.notd.forPlugin('demo').layouts.remove('list')")           # gone: the tree is back
             page.wait_for_selector(f'.block[data-id="{TASK}"]')
             assert errors == [], errors

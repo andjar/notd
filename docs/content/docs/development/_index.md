@@ -195,6 +195,7 @@ client/
   layouts.js          what each kind of page shows around its notes: the core's kinds and views (change them here)
   lib/layouts.js      kinds of page and the views on them: the registry plugins add to
   ui/view.js          the one renderer for notes shown besides the tree: queries, {view:: …}, layout views
+  ui/view-edit.js     editing a note in place where a view shows it
   lib/namespace.js    which titles sit directly under a title
   ui/drag.js      moving blocks by dragging their bullet (pointer events, so touch works too)
   ui/toolbar.js   the editing toolbar on phones; its buttons send the editor the same keys a keyboard would
