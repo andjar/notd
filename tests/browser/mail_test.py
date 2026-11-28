@@ -79,7 +79,7 @@ def an_outlook_message_and_a_pasted_raw_message_become_notes():
             day = s.api('GET', 'page?title=' + today)['blocks']
             assert any('![png.png](file:' in b['text'] for b in day), day
 
-            page.click(f'.block[data-id="{B1}"] .content')                        # Gmail: Show original, Copy to clipboard
+            page.click(f'.block[data-id="{B1}"] .content', position={'x': 4, 'y': 8})   # on its text, not the reference; Gmail: Show original, Copy to clipboard
             page.keyboard.press('End')
             page.keyboard.type(' and Gmail: ')
             page.wait_for_selector(f'.block[data-id="{B1}"].editing')
@@ -90,7 +90,7 @@ def an_outlook_message_and_a_pasted_raw_message_become_notes():
             page.wait_for_selector(f'.block[data-id="{B1}"] a.block-ref:text("Email: Blabærsyltetøy for møte #mail")')
             assert 'Delivered' not in page.text_content(f'.block[data-id="{B1}"] .content') and 'Message-ID' not in page.text_content(f'.block[data-id="{B1}"] .content')
 
-            page.click(f'.block[data-id="{B1}"] .content')                        # ordinary text pastes as text
+            page.click(f'.block[data-id="{B1}"] .content', position={'x': 4, 'y': 8})   # ordinary text pastes as text
             page.keyboard.press('End')
             page.evaluate(PASTE, [f'.block[data-id="{B1}"] .content', 'From: me, about the list'])
             page.keyboard.press('Escape')
