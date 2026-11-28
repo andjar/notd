@@ -1,6 +1,8 @@
 """The Outlook archive plugin in the browser: "Import an Outlook archive" picks
 a .pst file, uploads it in pieces no larger than PHP takes, and imports it step
-by step, saying how far it has got and what was left out."""
+by step, saying how far it has got and what was left out. Each folder is a page
+that shows its e-mails by month; each e-mail is in the journal on the day it
+was sent, too."""
 import os
 import tempfile
 from support import ROOT, Server, browser, open_page, test, run
@@ -44,7 +46,7 @@ def an_archive_is_uploaded_in_pieces_and_imported():
 
 
 @test
-def enron_emails_arrive_on_the_days_they_were_sent():
+def enron_folders_are_pages_of_e_mails_by_month_and_each_is_on_its_day():
     enron = os.path.join(FIXTURES, 'enron.pst')
     if not os.path.exists(enron):
         print('  (enron.pst is not here: sh plugins/pst/tests/fetch-enron.sh)')
@@ -57,10 +59,14 @@ def enron_emails_arrive_on_the_days_they_were_sent():
             page.wait_for_selector('.page')
             import_file(page, enron)
             page.wait_for_selector('[data-panel=status] :text("Imported 71 e-mails from enron.pst")', timeout=120000)
-            day = s.api('GET', 'page?title=2001-10-22')['blocks']
-            assert any(b['text'].startswith("Email: New OBA's #mail") for b in day), [b['text'][:40] for b in day]
-            page.goto(s.url + '#/page/2001-10-22')
-            page.wait_for_selector(".block .content:has-text(\"Email: New OBA's\")")
+            page.goto(s.url + '#/page/Outlook%20archive%2Flokay-m%2FMLOKAY%20(Non-Privileged)%2FTW-Commercial%20Group')
+            folder = '.page-views.body [data-view="pst.folder"]'
+            page.wait_for_selector(f"{folder} section:has(h4:text('October 2001')) .query-text:has-text(\"Email: New OBA's\")")
+            assert page.locator('.outline .block').count() == 0, 'shown by month, not as a tree'
+            page.goto(s.url + '#/page/Outlook%20archive%2Flokay-m')
+            page.wait_for_selector('[data-view=subpages] a:text("MLOKAY (Non-Privileged)")')
+            page.goto(s.url + '#/page/2001-10-22')                                  # the day it was sent
+            page.wait_for_selector("[data-view=dated] .query-text:has-text(\"Email: New OBA's\")")
             assert errors == [], errors
     finally:
         s.stop()

@@ -1,6 +1,8 @@
 // The page on screen: loads it, draws its outline and the views its kind of
 // page shows around it (client/layouts.js), and keeps one outbox for the whole
-// app so unsent changes survive moving between pages.
+// app so unsent changes survive moving between pages. A view placed in the body
+// takes the outline's place (unless a block is zoomed into); a page too big to
+// load whole (the server sends no blocks) always has one, the core's "big" view.
 
 import { html, render } from '../lib/html.js';
 import { api, ApiError } from '../lib/api.js';
@@ -69,7 +71,7 @@ export class PageScreen {
     this.zoom = block;
     let data;
     try {
-      data = await api.page(title);
+      data = await api.page(title, block ?? undefined);
     } catch (e) {
       if (this.title !== title) return;
       if (e instanceof ApiError && e.code === 'not_found') return this.#missing(title);
@@ -92,15 +94,20 @@ export class PageScreen {
         else if (c.node.title !== this.page.title) event = { renamed: c.node.title };
         continue;
       }
-      if (!c.node) this.outline.fromServer({ id: c.id }, true);
-      else if (c.node.kind === 'block' && (c.node.page === this.page.id || this.outline.model.has(c.id))) this.outline.fromServer(c.node);
+      if (!c.node) { this.outline.fromServer({ id: c.id }, true); continue; }
+      const here = this.bodied || this.big ? this.outline.model.has(c.node.parent) : c.node.page === this.page.id;   // only part of the page is loaded
+      if (c.node.kind === 'block' && (here || this.outline.model.has(c.id))) this.outline.fromServer(c.node);
     }
     return event;
   }
 
-  #draw({ page, blocks }) {
+  #draw({ page, blocks, size }) {
     this.page = page;
-    this.outline.load(page, blocks);
+    this.view = null;
+    this.big = blocks === null;
+    this.size = size;
+    this.bodied = this.#body();
+    this.outline.load(page, this.bodied ? [] : blocks ?? []);   // shown as a view: no tree to keep
     this.root.replaceChildren();
     const host = document.createElement('div');
     this.root.append(host);
@@ -120,29 +127,49 @@ export class PageScreen {
     this.slash = new SlashMenu(this.editor);
     const add = document.createElement('button');
     add.className = 'add-block';
-    add.textContent = blocks.length ? '' : 'Click here to write';
-    add.hidden = !!zoom;
+    add.textContent = blocks?.length ? '' : 'Click here to write';
+    add.hidden = !!zoom || this.bodied;
+    host.hidden = this.bodied;
     add.setAttribute('aria-label', 'Add a block');
     add.addEventListener('click', () => this.#addAtEnd());
     this.root.append(add);
     this.before = Object.assign(document.createElement('div'), { className: 'page-views before' });
+    this.body = Object.assign(document.createElement('div'), { className: 'page-views body' });
     this.after = Object.assign(document.createElement('div'), { className: 'page-views after' });
     host.before(this.before);
+    host.after(this.body);
     this.root.append(this.after);
+    this.drawn = null;
     this.drawViews();
     if (this.announce) this.root.dispatchEvent(new CustomEvent('notd:page', { bubbles: true, detail: { page } }));
   }
 
-  /** The views this kind of page shows before and after its tree. */
+  /** What views get to know: { page, journal, zoom, big, size, renderText }. */
+  #ctx() {
+    return { page: this.page, journal: this.journal, zoom: this.view?.zoom ?? this.zoom ?? null, big: this.big, size: this.size, renderText };
+  }
+
+  /** The view shown in place of the outline, if any: the first placed in the body (none when zoomed). */
+  #body() {
+    return this.zoom ? null : layouts.for(this.page, this.#ctx()).find((v) => v.place === 'body') ?? null;
+  }
+
+  /** The views this kind of page shows before, instead of and after its tree; again only if they changed. */
   drawViews() {
     if (!this.page || !this.before) return;
-    const ctx = { page: this.page, journal: this.journal, zoom: this.view?.zoom ?? null, renderText };
+    const body = this.#body();
+    if (!!body !== !!this.bodied) return this.reload();   // a plugin's view now takes the outline's place, or no longer does
+    const ctx = this.#ctx();
+    const views = layouts.for(this.page, ctx).filter((v) => v.place !== 'body' || v === body);
+    if (this.drawn?.length === views.length && views.every((v, i) => v === this.drawn[i])) return;   // another page's kind was added
+    this.drawn = views;
     this.before.replaceChildren();
+    this.body.replaceChildren();
     this.after.replaceChildren();
-    for (const v of layouts.for(this.page, ctx)) {
+    for (const v of views) {
       const box = Object.assign(document.createElement('section'), { className: `page-view view-${v.id.replace(/[^\w-]/g, '-')}` });
       box.dataset.view = v.id;
-      (v.place === 'before' ? this.before : this.after).append(box);
+      ({ before: this.before, body: this.body }[v.place] ?? this.after).append(box);
       showView(box, v, ctx);
     }
   }

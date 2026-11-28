@@ -258,6 +258,12 @@
 .view section > h4 > a:hover, .view-group summary h4 > a:hover { color: var(--accent); }
 .page-view .view-title { margin: 0 0 0.35rem; padding-left: var(--inset); font: 600 0.8rem/1.4 var(--font); color: var(--fg-soft); }
 .page-view > section, .page-view > details, .page-view > h4, .page-view > .query-note, .page-view > ul { margin-left: var(--inset); }
+/* A view in the outline's place (a big page, an archive folder): its notes in line with the page, some at a time. */
+.page-views.body .query-items { border-left: 0; }
+.page-views.body .page-view > .query-note { margin-bottom: 0.75rem; }
+.view-pager { display: flex; align-items: baseline; gap: 0.75rem; margin: 1rem 0 0 var(--inset); font-size: 0.85rem; color: var(--fg-faint); }
+.view-pager button { color: var(--accent); background: none; border: 1px solid var(--border); border-radius: 4px; padding: 0.15rem 0.6rem; cursor: pointer; }
+.view-pager button:disabled { color: var(--fg-faint); cursor: default; }
 .query-table { overflow-x: auto; }
 .query-table table { border-collapse: collapse; font-size: 0.9rem; width: 100%; }
 .query-table th { text-align: left; font-weight: 600; color: var(--fg-soft); font-size: 0.8rem; border-bottom: 1px solid var(--border); padding: 0.25rem 0.6rem 0.25rem 0; }

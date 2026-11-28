@@ -2,7 +2,7 @@
   "name": "pst",
   "version": "1.0.0",
   "api": 1,
-  "description": "Import an Outlook archive (.pst): every e-mail becomes a note on the day it was sent, with its folder, attachments and attached e-mails.",
+  "description": "Import an Outlook archive (.pst): each folder becomes a page of its e-mails, shown by month, with their attachments and attached e-mails; each e-mail shows on the day it was sent too.",
   "browser": "main.js",
   "server": "server.php"
 }

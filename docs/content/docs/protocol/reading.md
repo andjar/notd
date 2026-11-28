@@ -8,7 +8,7 @@ All reads are `GET`. Lists of blocks are flat and in **outline order**: depth fi
 
 | Endpoint | Returns |
 | --- | --- |
-| `page?title=...` or `page?id=...` | `{"page", "via", "blocks"}`: the page and all its blocks. A title is matched without regard to case, then against aliases (`"via": "alias"`). A title that is a date (`2026-11-25`) is a journal page and is created if it does not exist. |
+| `page?title=...` or `page?id=...` | `{"page", "via", "size", "blocks"}`: the page, how many blocks it has, and all its blocks. A title is matched without regard to case, then against aliases (`"via": "alias"`). A title that is a date (`2026-11-25`) is a journal page and is created if it does not exist. A page of more than 2,000 blocks (or any page, with `&blocks=0`) comes with `"blocks": null`: a client shows it in pieces, with queries such as `parent:<id> sort:order limit:500 offset:500`. Then `&block=<id>` gives that block's branch: the blocks above it, the block, and everything under it. |
 | `node?id=...` | `{"node", "descendants"}`: any node and everything under it. |
 | `backlinks?id=...` | For a page: blocks on other pages that link to it, tag it or embed it, also through its aliases. For a block: blocks that reference or embed it. Grouped by page: `[{"page": {"id", "title"}, "blocks": [...]}]`. |
 | `pages` | Every page and document: `id`, `kind`, `title`, `updated`, `aliases`, ordered by title. |
@@ -75,6 +75,26 @@ GET /api/v1/node?id=01900000-0000-7000-8000-000000000001
 ```response
 200
 {"node": {"text": "Boroughs"}, "descendants": [{"text": "Brooklyn"}]}
+```
+
+Without its blocks, or only the branch of one (what a client asks for on a page too big to load whole):
+
+```request
+GET /api/v1/page?title=New%20York%20City&blocks=0
+```
+
+```response
+200
+{"page": {"title": "New York City"}, "size": 2, "blocks": null}
+```
+
+```request
+GET /api/v1/page?title=New%20York%20City&blocks=0&block=01900000-0000-7000-8000-000000000002
+```
+
+```response
+200
+{"page": {"title": "New York City"}, "size": 2, "blocks": [{"text": "Boroughs"}, {"text": "Brooklyn"}]}
 ```
 
 ```request

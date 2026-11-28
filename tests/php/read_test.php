@@ -34,6 +34,17 @@ test('a page comes with all its blocks in outline order', function () {
     eq(['first', 'child of first', 'second, links to [[NYC]] itself'], array_column($r['blocks'], 'text'));
 });
 
+test('a page past the limit comes without its blocks, or with the branch of the block zoomed into', function () {
+    $pdo = sample();
+    $r = Read::page($pdo, 'New York City', null, 2);
+    eq(3, $r['size']);
+    eq(null, $r['blocks']);
+    eq(['first', 'child of first'], array_column(Read::page($pdo, 'New York City', null, 2, B1)['blocks'], 'text'));
+    eq(['first', 'child of first'], array_column(Read::page($pdo, 'New York City', null, 2, B2)['blocks'], 'text'));
+    eq([], Read::page($pdo, 'New York City', null, 2, B4)['blocks']);            // a block of another page
+    eq(3, count(Read::page($pdo, 'New York City', null, 3)['blocks']));
+});
+
 test('outline order puts children before the next sibling, even with prefix sort keys', function () {
     $pdo = fresh_db();
     mk($pdo, ['op' => 'create', 'kind' => 'page', 'id' => PA, 'title' => 'P'],

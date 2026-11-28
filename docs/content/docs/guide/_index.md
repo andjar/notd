@@ -27,8 +27,10 @@ Around its own notes, a page shows views that depend on what kind of page it is:
 - **Every page:** the pages under it, then its linked references (see Links).
 - **A journal day** is a date. Under what was written on it, it lists every note **dated that day**: any note with a field whose value is that date, such as `{deadline:: 2026-11-28}`, `{scheduled:: …}`, a feed item's `{published:: 2026-11-28 14:05}` or an e-mail's `{date:: …}`, wherever the note is. They are grouped by the field (Due, Scheduled, Published, Dated, Done, …), the latest first; a group of more than twelve starts folded, a click away. A task there can be ticked; the dot or the page name opens a note where it is. A day with only dated notes on it is in the journal, and marked in the calendar, like a day you wrote on.
 - **Today** also shows, above its notes, **To do**: tasks that are late (scheduled or due before today) and tasks in progress (the tasks plugin).
+- **A page of e-mails** (the page "Mail", and each folder of an imported Outlook archive) shows its e-mails by month, newest first, instead of as an outline (the mail and pst plugins).
+- **A page too big to load whole**, with more than 2,000 notes, shows the notes at its top level, in order, 500 at a time, with **Previous** and **Next**. Open one, with the dot before it, to see and edit what is under it as an outline.
 
-Zoomed into a block, a page shows just the block. In the journal, days leave out the pages under them and their linked references, to keep the days short; open a day for those.
+The notes are the same either way: each is kept under one parent, and a view only changes how they are shown. Zoomed into a block, a page shows just the block, as an outline. In the journal, days leave out the pages under them and their linked references, to keep the days short; open a day for those.
 
 What each kind of page shows is set in one place in the code, `client/layouts.js`, and plugins add kinds of page and views of their own (see [Plugins](../plugins/#layouts-what-pages-show)).
 

@@ -10,7 +10,7 @@
 // created> and updated> (dates). Free words and
 // "phrases" search the text. A leading - negates a filter; OR joins the filters
 // on either side of it. Options: sort:key or sort:-key (repeatable; also title,
-// text, created, updated), limit:N,
+// text, created, updated, order: the order in the outline), limit:N, offset:N,
 // group:key (or group:key:day, :hour, :month, :year for dates and times);
 // view: and columns: are passed back untouched for whoever shows the result.
 
@@ -19,7 +19,7 @@ declare(strict_types=1);
 const QUERY_LIMIT = 100;
 const QUERY_LIMIT_MAX = 1000;
 /** Keys that are options, not field filters. */
-const QUERY_OPTIONS = ['sort', 'limit', 'group', 'view', 'columns'];
+const QUERY_OPTIONS = ['sort', 'limit', 'offset', 'group', 'view', 'columns'];
 
 final class Query
 {
@@ -35,6 +35,7 @@ final class Query
         $order = [];
         $orderParams = [];
         $limit = QUERY_LIMIT;
+        $offset = 0;
         $group = null;
         $options = [];
         $words = [];
@@ -42,9 +43,7 @@ final class Query
             $quoted = strlen($value) >= 2 && $value[0] === '"' && str_ends_with($value, '"');
             $value = $quoted ? substr($value, 1, -1) : $value;
             if ($key === '' && $value === 'OR' && !$quoted) {
-                if (!$conds) {
-                    throw new HttpError(400, 'bad_query', 'OR needs a filter before it.');
-                }
+                fail_if(!$conds, 400, 'bad_query', 'OR needs a filter before it.');
                 $joinNext = true;
                 continue;
             }
@@ -55,10 +54,10 @@ final class Query
                     $order[] = $sql;
                     array_push($orderParams, ...$params);
                 } elseif ($key === 'limit') {
-                    if (!ctype_digit($value) || (int) $value < 1) {
-                        throw new HttpError(400, 'bad_query', 'limit must be a positive whole number.');
-                    }
+                    fail_if(!ctype_digit($value) || (int) $value < 1, 400, 'bad_query', 'limit must be a positive whole number.');
                     $limit = min((int) $value, QUERY_LIMIT_MAX);
+                } elseif ($key === 'offset') {
+                    $offset = max(0, (int) $value);
                 } elseif ($key === 'group') {
                     $group = strtolower($value);
                 } else {
@@ -81,18 +80,14 @@ final class Query
             }
             $conds[] = $cond;
         }
-        if ($joinNext) {
-            throw new HttpError(400, 'bad_query', 'OR needs a filter after it.');
-        }
-        if (!$conds) {
-            throw new HttpError(400, 'bad_query', 'A query needs at least one filter or word.');
-        }
+        fail_if($joinNext, 400, 'bad_query', 'OR needs a filter after it.');
+        fail_if(!$conds, 400, 'bad_query', 'A query needs at least one filter or word.');
         $order[] = 'n.updated DESC, n.id';
         return [
             'where' => implode(' AND ', array_map(fn($c) => $c[0], $conds)),
             'params' => array_merge(...array_map(fn($c) => $c[1], $conds)),
             'order' => implode(', ', $order), 'orderParams' => $orderParams,
-            'limit' => $limit, 'group' => $group, 'options' => $options,
+            'limit' => $limit, 'offset' => $offset, 'group' => $group, 'options' => $options,
         ];
     }
 
@@ -101,7 +96,7 @@ final class Query
     {
         $c = self::compile($q);
         $st = $pdo->prepare("SELECT n.*, p.title AS page_title FROM nodes n LEFT JOIN nodes p ON p.id = n.page_id
-            WHERE {$c['where']} ORDER BY {$c['order']} LIMIT " . $c['limit']);
+            WHERE {$c['where']} ORDER BY {$c['order']} LIMIT " . $c['limit'] . ' OFFSET ' . $c['offset']);
         $st->execute([...$c['params'], ...$c['orderParams']]);
         $rows = $st->fetchAll();
         $fields = self::fieldsOf($pdo, array_column($rows, 'id'));
@@ -159,9 +154,7 @@ final class Query
             case 'created':
             case 'updated':
                 $ms = strtotime($value . (strlen($value) === 10 ? ' 00:00:00' : ''));
-                if ($ms === false || $opr === ':' && strlen($value) !== 10) {
-                    throw new HttpError(400, 'bad_query', "$key needs a date like 2026-11-25.");
-                }
+                fail_if($ms === false || $opr === ':' && strlen($value) !== 10, 400, 'bad_query', "$key needs a date like 2026-11-25.");
                 if ($opr === ':') {
                     return ["(n.$key >= ? AND n.$key < ?)", [$ms * 1000, ($ms + 86400) * 1000]];
                 }
@@ -180,9 +173,7 @@ final class Query
     private static function text(string $value, bool $phrase): array
     {
         $fts = Search::ftsQuery($phrase ? '"' . $value . '"' : $value);
-        if ($fts === null) {
-            throw new HttpError(400, 'bad_query', "\"$value\" has nothing to search for.");
-        }
+        fail_if($fts === null, 400, 'bad_query', "\"$value\" has nothing to search for.");
         return ['n.id IN (SELECT node_id FROM search WHERE search MATCH ?)', [$fts]];
     }
 
@@ -191,8 +182,9 @@ final class Query
     {
         $dir = str_starts_with($value, '-') ? 'DESC' : 'ASC';
         $key = strtolower(ltrim($value, '-'));
-        if (in_array($key, ['created', 'updated'], true)) {
-            return ["n.$key $dir", []];
+        $column = ['created' => 'n.created', 'updated' => 'n.updated', 'order' => 'n.sort_key'][$key] ?? null;
+        if ($column !== null) {
+            return ["$column $dir", []];
         }
         if ($key === 'title' || $key === 'text') {
             return ["COALESCE(n.title_key, n.text) COLLATE NOCASE $dir", []];
@@ -209,9 +201,7 @@ final class Query
 
     private static function onlyColon(string $key, string $opr): void
     {
-        if ($opr !== ':') {
-            throw new HttpError(400, 'bad_query', "$key only takes $key:value.");
-        }
+        fail_if($opr !== ':', 400, 'bad_query', "$key only takes $key:value.");
     }
 
     /** id => [key => [values]] for the given nodes. */

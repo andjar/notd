@@ -8,9 +8,9 @@
 //
 // In phpdesktop:  php\php.exe www\plugins\pst\pst.php C:\Users\you\Documents\archive.pst
 //
-// Each e-mail becomes a note on the journal page of the day it was sent, with
-// {folder:: ...}; see lib/import.php. Stopped half-way, run it again: what is
-// in notd already is left alone.
+// Each e-mail becomes a note on the page of its folder, "Outlook archive/Inbox";
+// see lib/import.php. Stopped half-way, run it again: what is in notd already
+// is left alone.
 
 declare(strict_types=1);
 PHP_SAPI === 'cli' || exit("Run this from the command line.\n");   // not over the web (phpdesktop serves every .php)

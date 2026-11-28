@@ -33,18 +33,12 @@ final class Files
         $parts = preg_split('#[/\\\\]#', $name) ?: [''];
         $name = trim(preg_replace('/[\x00-\x1F\x7F]/u', '', (string) end($parts)) ?? '');
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-        if ($name === '' || !isset(FILE_TYPES[$ext])) {
-            throw new HttpError(415, 'bad_type', "Files of type .$ext are not accepted.");
-        }
+        fail_if($name === '' || !isset(FILE_TYPES[$ext]), 415, 'bad_type', "Files of type .$ext are not accepted.");
         $size = filesize($tmpPath);
-        if ($size === false || $size > FILE_MAX_BYTES) {
-            throw new HttpError(413, 'too_large', 'A file can be at most ' . (FILE_MAX_BYTES >> 20) . ' MB.');
-        }
+        fail_if($size === false || $size > FILE_MAX_BYTES, 413, 'too_large', 'A file can be at most ' . (FILE_MAX_BYTES >> 20) . ' MB.');
         $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmpPath) ?: 'application/octet-stream';
         $isText = in_array('text/plain', FILE_TYPES[$ext], true) && mb_check_encoding((string) file_get_contents($tmpPath), 'UTF-8');
-        if (!in_array($mime, FILE_TYPES[$ext], true) && !$isText) {
-            throw new HttpError(415, 'bad_type', "The content ($mime) does not match the name .$ext.");
-        }
+        fail_if(!in_array($mime, FILE_TYPES[$ext], true) && !$isText, 415, 'bad_type', "The content ($mime) does not match the name .$ext.");
         $mime = FILE_TYPES[$ext][0];
         $sha = hash_file('sha256', $tmpPath);
         return Db::write($pdo, function (PDO $pdo) use ($tmpPath, $name, $ext, $size, $mime, $sha): array {
@@ -77,9 +71,7 @@ final class Files
         $st = $pdo->prepare('SELECT n.*, f.sha256, f.size, f.mime, f.path FROM nodes n JOIN files f ON f.node_id = n.id WHERE n.id = ?');
         $st->execute([$id]);
         $row = $st->fetch();
-        if ($row === false) {
-            throw new HttpError(404, 'not_found', "No file $id.");
-        }
+        fail_if($row === false, 404, 'not_found', "No file $id.");
         return Nodes::shape($row) + ['sha256' => $row['sha256'], 'size' => (int) $row['size'], 'mime' => $row['mime'],
             'url' => 'api/v1/file?id=' . $row['id'], 'path' => $row['path']];
     }
@@ -88,9 +80,7 @@ final class Files
     {
         $f = self::node($pdo, $id);
         $abs = Config::dataDir() . '/' . $f['path'];
-        if (!is_file($abs)) {
-            throw new HttpError(404, 'not_found', "The content of file $id is missing; run tools/verify.php.");
-        }
+        fail_if(!is_file($abs), 404, 'not_found', "The content of file $id is missing; run tools/verify.php.");
         return new FileResponse($abs, $f['mime'], $f['title'], $f['sha256']);
     }
 

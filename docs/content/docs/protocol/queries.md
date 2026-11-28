@@ -29,8 +29,9 @@ A leading `-` negates a filter: `-tag:scifi`, `-has:rating`. `OR` joins the two 
 
 | Option | Does |
 | --- | --- |
-| `sort:rating`, `sort:-rating` | Sorts by a field, ascending or (with `-`) descending; nodes without the field come last. Also `title`, `text`, `created`, `updated`. Can be repeated. Without it, the most recently changed come first. |
+| `sort:rating`, `sort:-rating` | Sorts by a field, ascending or (with `-`) descending; nodes without the field come last. Also `title`, `text`, `created`, `updated`, and `order`: the order of the outline, for siblings (`parent:<id> sort:order`). Can be repeated. Without it, the most recently changed come first. |
 | `limit:20` | At most this many results (default 100, at most 1,000). |
+| `offset:500` | Skips this many first: with `limit:`, the results a piece at a time. |
 | `group:type` | Groups the results by a field's value, in alphabetical order. |
 | `group:published:day` | Groups by the start of a date or date-and-time value: `:day` (`2026-11-28`), `:hour` (`2026-11-28 14`), `:month` (`2026-11`) or `:year`. These groups keep the order of the sort, so with `sort:-published` the newest come first. |
 | `view:...`, `columns:...` | Passed back untouched in `options`, for whoever shows the result. |

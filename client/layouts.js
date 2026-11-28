@@ -5,10 +5,12 @@
 // options).
 //
 // Every page (kind "page") shows the pages under it and the notes that link to
-// it (not as a day in the journal, where they would crowd the days). A journal day (kind "day") is a date: it shows what was written on it,
-// then every note dated that day: any field whose value is that date, such as
-// {deadline:: …}, {published:: …} or an e-mail's {date:: …}, grouped by the
-// field and folded where there are many.
+// it (not as a day in the journal, where they would crowd the days). A journal
+// day (kind "day") is a date: it shows what was written on it, then every note
+// dated that day: any field whose value is that date, such as {deadline:: …},
+// {published:: …} or an e-mail's {date:: …}, grouped by the field and folded
+// where there are many. A page too big to load whole (kind "big", over 2,000
+// notes) shows its top-level notes in order, 500 at a time; open one to edit it.
 
 import { layouts } from './lib/layouts.js';
 import { api } from './lib/api.js';
@@ -32,6 +34,15 @@ export function datedBy(node, day) {
 export function registerCoreLayouts() {
   layouts.kind({ id: 'page', match: () => true });
   layouts.kind({ id: 'day', match: (page) => isJournal(page.title) });
+  layouts.kind({ id: 'big', match: (page, { big }) => !!big });
+
+  layouts.view({
+    id: 'big', on: 'big', place: 'body', order: 100,
+    title: (count, { size }) => el('p', { className: 'query-note', textContent: `This page has ${size.toLocaleString()} notes, too many to show as one outline. Here are the ones at the top, in order: open one to see and edit what is under it.` }),
+    query: ({ page }) => `parent:${page.id} sort:order`,
+    pageSize: 500,
+    where: false,
+  });
 
   // Pages inside pages: "Projects/Alpha" is under "Projects" (a name, not a parent: lib/namespace.js).
   layouts.view({

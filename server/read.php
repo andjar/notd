@@ -4,6 +4,8 @@
 
 declare(strict_types=1);
 
+const PAGE_BLOCKS_MAX = 2000;
+
 final class Read
 {
     /** 'YYYY-MM-DD' titles that are real dates are journal pages. */
@@ -14,9 +16,11 @@ final class Read
 
     /**
      * A page and all its blocks (flat, parents before children, siblings in order), found by
-     * title, alias or id. A journal page that does not exist yet is created.
+     * title, alias or id. A journal page that does not exist yet is created. With more than $max
+     * blocks (0: always), blocks is null: such a page is shown as a view of its notes, in pieces;
+     * or, zoomed into block $zoom, that block's ancestors, the block and everything under it.
      */
-    public static function page(PDO $pdo, ?string $title, ?string $id = null): array
+    public static function page(PDO $pdo, ?string $title, ?string $id = null, int $max = PAGE_BLOCKS_MAX, ?string $zoom = null): array
     {
         $via = null;
         if ($id !== null) {
@@ -32,19 +36,27 @@ final class Read
                 $page = Nodes::get($pdo, $newId);
             }
         }
-        if ($page === null || $page['kind'] === 'block') {
-            throw new HttpError(404, 'not_found', 'No such page: ' . ($id ?? $title));
-        }
-        return ['page' => $page, 'via' => $via, 'blocks' => self::descendants($pdo, $page['id'])];
+        fail_if($page === null || $page['kind'] === 'block', 404, 'not_found', 'No such page: ' . ($id ?? $title));
+        ($size = $pdo->prepare("SELECT count(*) FROM nodes WHERE page_id = ? AND kind = 'block'"))->execute([$page['id']]);
+        $size = (int) $size->fetchColumn();
+        $blocks = $size <= $max ? self::descendants($pdo, $page['id']) : ($zoom === null ? null : [...self::above($pdo, $zoom, $page['id']), ...self::descendants($pdo, $zoom)]);
+        return ['page' => $page, 'via' => $via, 'size' => $size, 'blocks' => $blocks];
+    }
+
+    /** Block $id of page $pageId and the blocks above it, from the top down. */
+    private static function above(PDO $pdo, string $id, string $pageId): array
+    {
+        $st = $pdo->prepare("WITH RECURSIVE up(id, depth) AS (SELECT ?, 0 UNION ALL SELECT n.parent_id, up.depth + 1 FROM nodes n JOIN up ON n.id = up.id)
+            SELECT n.* FROM up JOIN nodes n ON n.id = up.id WHERE n.kind = 'block' AND n.page_id = ? ORDER BY up.depth DESC");
+        $st->execute([$id, $pageId]);
+        return array_map([Nodes::class, 'shape'], $st->fetchAll());
     }
 
     /** A node and its descendants (flat, in outline order). */
     public static function node(PDO $pdo, string $id): array
     {
         $node = Nodes::get($pdo, $id);
-        if ($node === null) {
-            throw new HttpError(404, 'not_found', "No node $id.");
-        }
+        fail_if($node === null, 404, 'not_found', "No node $id.");
         return ['node' => $node, 'descendants' => self::descendants($pdo, $id)];
     }
 
@@ -67,9 +79,7 @@ final class Read
     public static function backlinks(PDO $pdo, string $id): array
     {
         $node = Nodes::get($pdo, $id);
-        if ($node === null) {
-            throw new HttpError(404, 'not_found', "No node $id.");
-        }
+        fail_if($node === null, 404, 'not_found', "No node $id.");
         if ($node['kind'] === 'block') {
             $targets = [$id];
             $kinds = ['ref', 'embed'];
@@ -115,18 +125,14 @@ final class Read
     /** Days of a month ('YYYY-MM') with something on them: text on the day's page, or notes dated that day. */
     public static function journalDays(PDO $pdo, string $month): array
     {
-        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month)) {
-            throw new HttpError(400, 'bad_request', '"month" must look like 2026-11.');
-        }
+        fail_if(!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month), 400, 'bad_request', '"month" must look like 2026-11.');
         return self::days($pdo, "$month-01", "$month-32", false, 31);
     }
 
     /** The latest such days before a date ('YYYY-MM-DD'), newest first. */
     public static function journalDaysBefore(PDO $pdo, string $before, int $limit): array
     {
-        if (!self::isJournalTitle($before)) {
-            throw new HttpError(400, 'bad_request', '"before" must be a date like 2026-11-25.');
-        }
+        fail_if(!self::isJournalTitle($before), 400, 'bad_request', '"before" must be a date like 2026-11-25.');
         return self::days($pdo, '0000-00-00', $before, true, max(1, min($limit, 100)));
     }
 

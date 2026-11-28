@@ -6,15 +6,20 @@
 // First a plan: every folder and item, written to <id>.json in the pst folder
 // of the data folder. Then steps: each takes the next items for a few seconds.
 // An e-mail becomes the same note a dropped one does (the mail plugin's
-// Mail::addParsed), on the journal page of the day it was sent, with the
-// folder it was in as a field: {folder:: Inbox/Projects}. The id comes from
-// the Message-ID, so importing the same archive twice adds nothing twice.
+// Mail::addParsed), on the page of the folder it was in: "Outlook
+// archive/Inbox/Projects" (a page under "Outlook archive/Inbox"), where the
+// plugin shows them by month. Its {date:: …} shows it on the day it was sent in
+// the journal, too. The id comes from the Message-ID, so importing the same
+// archive twice adds nothing twice.
 // Calendar items, contacts and the like are counted and left out.
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/pst.php';
 require_once dirname(__DIR__, 2) . '/mail/lib/mail.php';
+
+/** The page an archive's folders are pages under: "Outlook archive/Inbox". */
+const PST_PAGE = 'Outlook archive';
 
 final class PstImport
 {
@@ -110,11 +115,29 @@ final class PstImport
         }
         $m = $pst->message($nid);
         $seed = $m['message_id'] !== '' ? "<{$m['message_id']}>" : 'pst' . json_encode([$m['subject'], $m['from'], $m['date'], mb_substr($m['text'], 0, 200)]);
-        $r = Mail::addParsed($pdo, $m, $seed, Mail::day($m['date']) ?? 'Outlook archive', ['folder' => $folder]);
+        if (!isset($plan['made'][$folder])) {                     // "Outlook archive" lists the folders, each its subfolders
+            self::pagesAbove($pdo, PST_PAGE . "/$folder");
+            $plan['made'][$folder] = true;
+        }
+        $r = Mail::addParsed($pdo, $m, $seed, PST_PAGE . "/$folder");
         $r['added'] ? $plan['added']++ : $plan['there']++;
         foreach ($r['warnings'] as $w) {
             self::problem($plan, "“{$r['subject']}”: not stored: $w");
         }
+    }
+
+    /** Makes the pages above the page $title that are not there yet: "Outlook archive", "Outlook archive/Inbox" for "Outlook archive/Inbox/Projects". */
+    private static function pagesAbove(PDO $pdo, string $title): void
+    {
+        $parts = explode('/', $title);
+        $ops = [];
+        for ($i = 1; $i < count($parts); $i++) {
+            $above = implode('/', array_slice($parts, 0, $i));
+            if (Nodes::byTitle($pdo, $above) === null) {
+                $ops[] = ['op' => 'create', 'kind' => 'page', 'id' => new_id(), 'title' => $above];
+            }
+        }
+        $ops && Ops::apply($pdo, $ops);
     }
 
     /** What is left out, for an item that is not an e-mail ("calendar items"); null for an e-mail. */

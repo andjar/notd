@@ -71,7 +71,7 @@ def bullets_sit_on_the_middle_of_the_first_line_at_every_width():
 
 
 @test
-def a_page_of_3000_blocks_opens_in_under_a_second():
+def a_page_of_2000_blocks_opens_in_under_a_second_and_a_bigger_one_as_a_view():
     s = Server()
     try:
         ops = [{'op': 'create', 'kind': 'page', 'id': P, 'title': 'Big'}]
@@ -81,21 +81,28 @@ def a_page_of_3000_blocks_opens_in_under_a_second():
             parent = parents[depth] if depth < len(parents) else parents[-1]
             ops.append({'op': 'create', 'id': B(i + 1), 'parent': parent, 'text': f'block {i} with some words in it'})
             parents = parents[:depth + 1] + [B(i + 1)]
-        for k in range(0, len(ops), 1000):
-            s.ops(*ops[k:k + 1000])
+        for k in (0, 1000, 2000):                                # the page and 2,000 blocks: the most a page loads whole
+            s.ops(*ops[k:min(k + 1000, 2001)])
+        timed = """async ([hash, selector, count]) => {
+              const t = performance.now();
+              location.hash = hash;
+              await new Promise((r) => { const check = () => document.querySelectorAll(selector).length >= count ? r() : requestAnimationFrame(check); check(); });
+              await new Promise((r) => requestAnimationFrame(() => r()));
+              return performance.now() - t;
+            }"""
         with browser() as b:
             errors = []
             page = open_page(b, s.url, errors)
             page.wait_for_selector('#app:not([hidden])')
-            ms = page.evaluate("""async () => {
-              const t = performance.now();
-              location.hash = '#/page/Big';
-              await new Promise((r) => { const check = () => document.querySelectorAll('.block').length >= 3000 ? r() : requestAnimationFrame(check); check(); });
-              await new Promise((r) => requestAnimationFrame(() => r()));
-              return performance.now() - t;
-            }""")
+            ms = page.evaluate(timed, ['#/page/Big', '.block', 2000])
             assert ms < 800, f'{ms:.0f} ms'
-            print(f'     3,000 blocks drawn in {ms:.0f} ms')
+            print(f'     2,000 blocks drawn in {ms:.0f} ms')
+            page.goto(s.url + '#/')
+            page.wait_for_selector('.today')
+            s.ops(*ops[2001:])                                   # 3,000: shown as a view of its 750 top-level blocks, 500 at a time
+            ms = page.evaluate(timed, ['#/page/Big', '[data-view=big] .query-item', 500])
+            assert ms < 800, f'{ms:.0f} ms'
+            print(f'     a page of 3,000 blocks shown in {ms:.0f} ms')
             assert errors == [], errors
     finally:
         s.stop()

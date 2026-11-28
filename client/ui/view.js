@@ -23,6 +23,8 @@
 //   strip: 'published' or (node, ctx) => key      leave this field out of each note (a heading says it)
 //   skip: id                                      leave this note out (the block a query is in)
 //   more: '; open the block to see them all'      added to "The first 100" when the limit is reached
+//   pageSize: 500                                 a query's notes this many at a time, with Previous and
+//                                                 Next (the query gets limit: and offset:)
 //
 // Views run again when notes change, a moment later and once for a batch, and
 // only when they are on screen or near it: one far down a long journal runs when
@@ -74,7 +76,8 @@ export function showView(host, view, ctx) {
     const mine = ++asked;
     let groups;
     let options = {};
-    const q = call(view.query, ctx);
+    const base = call(view.query, ctx);
+    const q = base && view.pageSize ? `${base} limit:${view.pageSize} offset:${host.notdOffset ?? 0}` : base;
     try {
       if (q) {
         const r = await api.query(q);
@@ -133,9 +136,20 @@ function draw(host, view, ctx, groups, options, q) {
     return [section(view.group ? g.label || '(none)' : heading(g.value, by, field), g.nodes, show, view.fold, 'h4', g.href)];
   });
   const limit = Number(/(?:^|\s)limit:(\d+)/.exec(q)?.[1] ?? 100);
-  const more = q && all.length >= limit ? el('p', { className: 'query-note', textContent: `The first ${all.length}${view.more ?? ''}.` }) : null;
+  const more = view.pageSize ? pager(host, view.pageSize, all.length) : q && all.length >= limit ? el('p', { className: 'query-note', textContent: `The first ${all.length}${view.more ?? ''}.` }) : null;
   const empty = el('p', { className: 'query-note', textContent: view.empty ?? 'Nothing matches.' });
   host.replaceChildren(...[head, ...(all.length ? body : view.empty === null ? [] : [empty]), more].filter(Boolean));
+}
+
+/** Previous and Next for a view shown pageSize notes at a time; null when they all fit. */
+function pager(host, size, count) {
+  const at = host.notdOffset ?? 0;
+  if (!at && count < size) return null;
+  const go = (offset) => { host.notdOffset = Math.max(0, offset); host.notdRun(); host.scrollIntoView({ block: 'start' }); };
+  return el('p', { className: 'view-pager' },
+    el('button', { type: 'button', textContent: `Previous ${size}`, disabled: !at, onclick: () => go(at - size) }),
+    el('span', { textContent: count ? `${at + 1}–${at + count}` : 'No more' }),
+    el('button', { type: 'button', textContent: `Next ${size}`, disabled: count < size, onclick: () => go(at + size) }));
 }
 
 /** A group: a heading (a link with href) and its notes; folded (a <details>) when it has more than `fold`. */
