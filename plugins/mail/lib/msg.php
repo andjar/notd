@@ -16,6 +16,15 @@ declare(strict_types=1);
 require_once __DIR__ . '/cfb.php';
 require_once __DIR__ . '/email.php';
 
+/** Where a message's properties come from: a .msg storage, a .pst node, a row of a table. */
+interface MessageProperties
+{
+    public function string(int $id): ?string;
+    public function binary(int $id): ?string;
+    public function int(int $id): ?int;
+    public function time(int $id): ?DateTimeImmutable;
+}
+
 final class OutlookMsg
 {
     private const UNICODE = 0x001F;
@@ -37,9 +46,27 @@ final class OutlookMsg
     private static function message(Cfb $cfb, int $storage, int $header, int $depth): array
     {
         $p = new MsgProperties($cfb, $storage, $header, null);
-        // 8-bit strings are in the message's Windows code page: PidTagMessageCodepage, else the one of its
-        // locale (PidTagMessageLocaleId). The Internet code page is what it was sent in, for the HTML.
-        $p->codepage = $p->int(0x3FFD) ?? self::ansi($p->int(0x3FF1));
+        $p->codepage = self::codepage($p);
+        $recipients = $attachments = [];
+        foreach ($cfb->children($storage) as $name => $entry) {
+            if (str_starts_with($name, '__RECIP_VERSION1.0_')) {
+                $recipients[] = new MsgProperties($cfb, $entry, 8, $p->codepage);
+            } elseif (str_starts_with($name, '__ATTACH_VERSION1.0_')) {
+                $inner = $cfb->children($entry)['__SUBSTG1.0_3701000D'] ?? null;          // an attached e-mail
+                $attachments[] = ['props' => new MsgProperties($cfb, $entry, 8, $p->codepage),
+                    'embedded' => $inner !== null && $depth < 3 ? self::message($cfb, $inner, 24, $depth + 1) : null];
+            }
+        }
+        return self::build($p, $recipients, $attachments);
+    }
+
+    /**
+     * A message from its properties, its recipients' and its attachments' (each ['props', 'embedded' => a
+     * message built already, or null]), in the shape of MailMessage::parse. Shared by .msg and .pst files.
+     */
+    public static function build(MessageProperties $p, array $recipients, array $attachments): array
+    {
+        $codepage = self::codepage($p);
         $headers = MailMessage::headersOf($p->string(0x007D) ?? '');   // PidTagTransportMessageHeaders
 
         $from = MailMessage::addresses($headers['from'][0] ?? '')[0] ?? null;
@@ -56,10 +83,8 @@ final class OutlookMsg
         foreach ($headers['cc'] ?? [] as $v) {
             $cc = [...$cc, ...MailMessage::addresses($v)];
         }
-        $attachments = $embedded = [];
-        foreach ($cfb->children($storage) as $name => $entry) {
-            if (str_starts_with($name, '__RECIP_VERSION1.0_') && !isset($headers['to'])) {
-                $r = new MsgProperties($cfb, $entry, 8, $p->codepage);
+        if (!isset($headers['to'])) {
+            foreach ($recipients as $r) {
                 $who = ['name' => $r->string(0x3001) ?? '', 'email' => $r->string(0x39FE) ?? self::smtp($r->string(0x3003), $r->string(0x3002)) ?? ''];
                 $type = $r->int(0x0C15);                                    // PidTagRecipientType: 1 To, 2 Cc, 3 Bcc
                 if ($type === 2) {
@@ -67,41 +92,55 @@ final class OutlookMsg
                 } elseif ($type !== 3) {
                     $to[] = $who;
                 }
-            } elseif (str_starts_with($name, '__ATTACH_VERSION1.0_')) {
-                $a = new MsgProperties($cfb, $entry, 8, $p->codepage);
-                $inner = $cfb->children($entry)['__SUBSTG1.0_3701000D'] ?? null;
-                if ($inner !== null && $depth < 3) {                          // an attached e-mail
-                    $embedded[] = self::message($cfb, $inner, 24, $depth + 1);
-                    continue;
-                }
-                $data = $a->binary(0x3701);                                 // PidTagAttachDataBinary
-                if ($data === null) {
-                    continue;                                               // a link to a file elsewhere, or OLE: nothing to keep
-                }
-                $name = $a->string(0x3707) ?? $a->string(0x3704) ?? $a->string(0x3001) ?? 'attachment';
-                $attachments[] = ['name' => basename(str_replace('\\', '/', $name)) ?: 'attachment', 'type' => strtolower($a->string(0x370E) ?? ''),
-                    'data' => $data, 'inline' => (bool) ($a->int(0x7FFE) ?? 0) || ($a->string(0x3712) ?? '') !== ''];
             }
+        }
+        $files = $embedded = [];
+        foreach ($attachments as $att) {
+            if ($att['embedded'] !== null) {
+                $embedded[] = $att['embedded'];
+                continue;
+            }
+            $a = $att['props'];
+            $data = $a->binary(0x3701);                                     // PidTagAttachDataBinary
+            if ($data === null) {
+                continue;                                                   // a link to a file elsewhere, or OLE: nothing to keep
+            }
+            $name = $a->string(0x3707) ?? $a->string(0x3704) ?? $a->string(0x3001) ?? 'attachment';
+            $files[] = ['name' => basename(str_replace('\\', '/', $name)) ?: 'attachment', 'type' => strtolower($a->string(0x370E) ?? ''),
+                'data' => $data, 'inline' => (bool) ($a->int(0x7FFE) ?? 0) || ($a->string(0x3712) ?? '') !== ''];
         }
 
         $text = $p->string(0x1000) ?? '';                                       // PidTagBody
         if (trim($text) === '') {
             $html = $p->binary(0x1013) ?? $p->string(0x1013);                  // PidTagHtml
-            $text = $html !== null ? MailMessage::htmlToText(self::utf8($html, $p->int(0x3FDE) ?? $p->codepage)) : '';
+            $text = $html !== null ? MailMessage::htmlToText(self::utf8($html, $p->int(0x3FDE) ?? $codepage)) : '';
         }
         $time = $p->time(0x0039) ?? $p->time(0x0E06) ?? $p->time(0x3007);   // submitted, delivered, created
         return [
             'class' => $p->string(0x001A) ?? 'IPM.Note',
-            'subject' => trim($p->string(0x0037) ?? MailMessage::decodeWords($headers['subject'][0] ?? '')),
+            'subject' => trim(preg_replace('/^\x01./su', '', $p->string(0x0037) ?? '') ?: MailMessage::decodeWords($headers['subject'][0] ?? '')),   // "\x01" and a length: Outlook's mark of a "Re: "-like prefix
             'from' => $from,
             'to' => $to,
             'cc' => $cc,
-            'date' => trim($headers['date'][0] ?? '') ?: ($time === null ? '' : $time->format(DATE_RFC2822)),
+            'date' => self::readable(trim($headers['date'][0] ?? '')) ?? ($time === null ? '' : $time->format(DATE_RFC2822)),
             'message_id' => trim($p->string(0x1035) ?? $headers['message-id'][0] ?? '', " <>\t\r\n"),
             'text' => trim(preg_replace("/[ \t]+\n/", "\n", str_replace("\r\n", "\n", $text)) ?? $text),
-            'attachments' => $attachments,
+            'attachments' => $files,
             'embedded' => $embedded,
         ];
+    }
+
+    /** The Windows code page a message's 8-bit strings are in: PidTagMessageCodepage, else its locale's (PidTagMessageLocaleId). */
+    public static function codepage(MessageProperties $p): ?int
+    {
+        return $p->int(0x3FFD) ?? self::ansi($p->int(0x3FF1));
+    }
+
+    /** A Date header that can be read (without any comment after it), else null: Outlook's own time is used then. */
+    private static function readable(string $date): ?string
+    {
+        $date = trim(preg_replace('/\s*\(.*$/s', '', $date) ?? '');
+        return $date !== '' && strtotime($date) !== false ? $date : null;
     }
 
     /** An address only when it is an Internet one (not an Exchange directory name). */
@@ -147,7 +186,7 @@ final class OutlookMsg
 }
 
 /** The properties of one storage: fixed-size values from its property stream, the rest from __substg1.0_ streams. */
-final class MsgProperties
+final class MsgProperties implements MessageProperties
 {
     private array $fixed = [];
     private array $streams;

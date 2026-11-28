@@ -46,3 +46,5 @@ notes: "|php /path/to/notd/plugins/mail/mail.php"
 ```
 
 The tool exits as mail servers expect: `0` when the message was added or was there already, `65` when the input is not an e-mail message, `75` when notd is busy (the server keeps the message and tries again later), and `1` for anything else. The mail server's user must be able to write to notd's data folder.
+
+For a whole Outlook archive (`.pst`), see the [Outlook archive](../pst/) plugin.

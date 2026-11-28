@@ -1,0 +1,7 @@
+dist-list.pst is test data from java-libpst (https://github.com/rjohnsondev/java-libpst,
+src/test/resources/dist-list.pst at f158a64), Apache License 2.0
+(https://www.apache.org/licenses/LICENSE-2.0), copied unchanged.
+
+enron.pst is fetched by ../fetch-enron.sh from pst-extractor (https://github.com/epfromer/pst-extractor,
+MIT License), and is not kept in this repository. It holds e-mail from the Enron corpus, which the
+US Federal Energy Regulatory Commission made public.

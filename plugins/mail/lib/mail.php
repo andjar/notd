@@ -140,6 +140,12 @@ final class Mail
         return substr($h, 0, 8) . '-' . substr($h, 8, 4) . '-' . substr($h, 12, 4) . '-' . substr($h, 16, 4) . '-' . substr($h, 20, 12);
     }
 
+    /** The day a message was sent, on this notebook's clock ("2026-11-27"), or null when its date cannot be read. */
+    public static function day(string $date): ?string
+    {
+        return substr(self::when($date), 0, 10) ?: null;
+    }
+
     /** The Date header on this notebook's clock (see the timezone setting), "2026-11-27 14:05", or '' when it cannot be read. */
     private static function when(string $date): string
     {
