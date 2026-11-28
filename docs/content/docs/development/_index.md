@@ -182,17 +182,19 @@ client/
   ui/gate.js      the login screen
   ui/page.js      one page on screen: loads it, draws its outline, one outbox for the app
   ui/journal.js   the journal: today's page, then earlier days with notes, loaded as you scroll
-  ui/outline-view.js  draws the outline from the model and redraws only what a change touched; a block's {view:: …} draws its children through ui/query.js instead
+  ui/outline-view.js  draws the outline from the model and redraws only what a change touched; a block's {view:: …} draws its children through ui/view.js instead
   ui/text.js      draws a block's text: Markdown through DOMPurify, then references and embeds filled in
   ui/autocomplete.js  link suggestions at the caret
   ui/attach.js    files pasted, dropped or picked: uploaded and linked in the block's text
-  ui/query.js     {{query ...}} and views: results in place (list, table, groups, groups by day and hour), run again on changes
+  ui/query.js     {{query ...}}: the query widget, drawn by ui/view.js (list, table, groups, groups by day and hour)
   ui/templates.js templates (pages under notd/templates/) in the slash menu, and "Save as a template"
   lib/placeholders.js  {{date}}, {{page}}, {{cursor}} and the rest, filled in when a template goes in
   lib/remote.js   blocks shown but not on a page on screen (query results): changed through the server
   lib/notice.js   short messages in the bar (what an upload does, why a file was refused)
-  panels/backlinks.js linked references under the page
-  panels/namespace.js pages inside pages: the pages a title is under (above it) and the pages under it
+  panels/namespace.js the pages a title is under, above it
+  layouts.js          what each kind of page shows around its notes: the core's kinds and views (change them here)
+  lib/layouts.js      kinds of page and the views on them: the registry plugins add to
+  ui/view.js          the one renderer for notes shown besides the tree: queries, {view:: …}, layout views
   lib/namespace.js    which titles sit directly under a title
   ui/drag.js      moving blocks by dragging their bullet (pointer events, so touch works too)
   ui/toolbar.js   the editing toolbar on phones; its buttons send the editor the same keys a keyboard would

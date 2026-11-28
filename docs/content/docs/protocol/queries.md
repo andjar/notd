@@ -19,6 +19,7 @@ A query is a list of filters, all of which must hold, plus options.
 | `tag:scifi` | tagged `#scifi` (or with `{tags:: scifi}`) |
 | `links:Page` | that link to or tag the page |
 | `page:Title` | on that page (its blocks, not the page itself) |
+| `on:2026-11-28` | dated that day: a field whose value starts with it (`{deadline:: 2026-11-28}`, `{published:: 2026-11-28 14:05}`); `on:2026-11` for a month, `on:2026` for a year. A journal day lists these. |
 | `parent:0190…` | the children of that block (its id, or `((id))`); a block's `{view:: …}` uses this |
 | `kind:page`, `kind:block` | of that kind |
 | `created:2026-11-25`, `updated>=2026-11-01` | changed on, after or before a date |

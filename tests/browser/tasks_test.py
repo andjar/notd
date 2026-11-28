@@ -75,14 +75,15 @@ def the_agenda_on_journal_pages():
         with browser() as b:
             errors = []
             page = open_page(b, s.url + '#/page/' + today.isoformat(), errors)
-            page.wait_for_selector('.agenda')
-            agenda = page.inner_text('.agenda')
-            assert 'SCHEDULED' in agenda.upper() and 'reply' in agenda, agenda
-            assert 'file taxes' in agenda and page.locator('.agenda .overdue').count() == 1, agenda
-            assert 'buy milk' not in agenda
+            page.wait_for_selector('[data-view="tasks.agenda"] section')                # today: what is late
+            agenda = page.inner_text('[data-view="tasks.agenda"]')
+            assert agenda.startswith('To do\nLate') and 'file taxes' in agenda, agenda
+            assert 'reply' not in agenda and 'buy milk' not in agenda, agenda
+            page.wait_for_selector('[data-view=dated] section h4:text("Scheduled")')    # what is dated today is in the day's own view
+            assert 'reply' in page.inner_text('[data-view=dated]')
             page.evaluate("location.hash = '#/page/Work'")
             page.wait_for_selector('.task-box')
-            assert page.locator('.agenda').count() == 0, 'only on journal pages'
+            assert page.locator('[data-view="tasks.agenda"]').count() == 0, 'only on journal pages'
             assert errors == [], errors
     finally:
         s.stop()

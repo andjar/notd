@@ -18,6 +18,20 @@ A page is an outline of **blocks**: each bullet is one block, and blocks nest un
 
 A link to a page that does not exist yet shows “There is no page called … yet” with a button to create it. Journal pages (titles like `2026-11-25`) are created the moment you open them.
 
+**Every block has one parent**, a block or a page; pages have none. That one tree is where a note was written or where it came from, and it is all that is kept. Everything else is worked out from it and shown around it: the pages under a page (from their names), linked references, a day's dated notes, queries and views.
+
+## What a page shows
+
+Around its own notes, a page shows views that depend on what kind of page it is:
+
+- **Every page:** the pages under it, then its linked references (see Links).
+- **A journal day** is a date. Under what was written on it, it lists every note **dated that day**: any note with a field whose value is that date, such as `{deadline:: 2026-11-28}`, `{scheduled:: …}`, a feed item's `{published:: 2026-11-28 14:05}` or an e-mail's `{date:: …}`, wherever the note is. They are grouped by the field (Due, Scheduled, Published, Dated, Done, …), the latest first; a group of more than twelve starts folded, a click away. A task there can be ticked; the dot or the page name opens a note where it is. A day with only dated notes on it is in the journal, and marked in the calendar, like a day you wrote on.
+- **Today** also shows, above its notes, **To do**: tasks that are late (scheduled or due before today) and tasks in progress (the tasks plugin).
+
+Zoomed into a block, a page shows just the block. In the journal, days leave out the pages under them and their linked references, to keep the days short; open a day for those.
+
+What each kind of page shows is set in one place in the code, `client/layouts.js`, and plugins add kinds of page and views of their own (see [Plugins](../plugins/#layouts-what-pages-show)).
+
 ## Writing
 
 Click a block's text to edit it; you then see and edit its raw text (a heading shows its `#`). Click below the last block, or on “Click here to write” on an empty page, to add a block at the end. Changes are saved as you type.
@@ -123,7 +137,7 @@ A block that starts with `TODO`, `DOING`, `WAITING`, `DONE` or `CANCELLED` is a 
 - The **word** after the checkbox steps through `TODO` → `DOING` → `WAITING`. The first time a task becomes `DOING` it gets `{start:: …}`.
 - **Ctrl+Enter** (Cmd+Enter) in a block makes it a task, ticks it, and makes it a plain block again.
 - In the slash menu: `/todo`, `/doing`, `/waiting`, `/done`, `/cancelled`, and `/scheduled` or `/deadline`, which add `{scheduled:: today}` or `{deadline:: today}`; change the date as you like.
-- On a **journal page**, the agenda above the page lists open tasks scheduled for that day or before, deadlines on or before it (overdue in red), and what is in progress.
+- On **today's journal**, **To do** above the page lists open tasks scheduled or due before today, and what is in progress. A task scheduled or due on a day is in that day's dated notes (see What a page shows).
 - In queries: `task:open`, `task:todo`, `task:doing`, `task:waiting`, `task:done`, `task:cancelled`, `task:any`, together with any other filter, for example `{{query task:open deadline<=2026-12-01}}`.
 
 Everything is in the text, so with the plugin switched off a task simply reads `TODO buy milk`. Ticking is undone with Ctrl+Z like any other change.
@@ -136,7 +150,7 @@ notd keeps every version of your notes (the git plugin, on by default). A minute
 
 Type `[[` or `#` and notd suggests pages as you type (their aliases count too). Arrow keys choose, Enter or Tab picks, Escape closes the list. The last entry, “New page: …”, links to a page that does not exist yet; it is created when you open it.
 
-Under every page, **linked references** list the blocks on other pages that link to it or tag it, also through its aliases, grouped by page. Click a block's bullet to go to it.
+Under every page, **linked references** list the blocks on other pages that link to it or tag it, also through its aliases, grouped by page. Click a page's name to open it, or the dot before a block to go to the block.
 
 **Renaming:** click a page's title, type the new name and press Enter (Escape cancels). Every `[[link]]` and `#tag` that pointed at the old name is changed to the new one, in one go. Links that use one of the page's aliases are left as they are; they still work.
 
@@ -145,7 +159,7 @@ Under every page, **linked references** list the blocks on other pages that link
 - **Search** sits in the bar above the page. Type a few letters of any words, in any order; titles come first, then notes, with the matching words marked. Arrow keys move, Enter opens. If no page has that exact title, the last entry creates it and opens it. Quotes search for a phrase and `-word` leaves out notes with that word.
 - **The star** next to a page's title adds it to your **favourites** in the left sidebar. Favourites are stored in the notebook itself, as links on the page `notd/favourites`, so every device shows the same list and you can reorder them by editing that page.
 - **Recent** lists the pages you opened last on this device.
-- **The calendar** shows the month of the journal page you are on; a dot marks days you wrote something. Click a day to open it, or the arrows to change month. Journal pages are titled with their date (`2026-11-27`) but shown as dates in your browser's language, such as "Friday 27 November".
+- **The calendar** shows the month of the journal page you are on; a dot marks days you wrote something on or that have notes dated on them. Click a day to open it, or the arrows to change month. Journal pages are titled with their date (`2026-11-27`) but shown as dates in your browser's language, such as "Friday 27 November".
 - **The save status**, at the right end of the bar above the page, says whether your changes are saved.
 - **notd**, at the top of the left sidebar, goes to today's journal.
 - The two **sidebar** buttons at the ends of the bar hide and show the sidebars. On a phone they open the sidebars as drawers; tap the page to close them.

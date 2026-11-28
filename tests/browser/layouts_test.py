@@ -1,0 +1,96 @@
+"""Layouts: a journal day is a date, and shows every note dated on it (any field
+whose value is that day), grouped by the field, big groups folded; a day with
+only dated notes is in the journal too. A plugin can add a kind of page and a
+view on it, and take it away again."""
+import datetime
+from support import Server, browser, open_page, test, run
+
+P = '01900000-0000-7000-8000-0000000000a1'
+FEED = '01900000-0000-7000-8000-0000000000a2'
+TASK = '01900000-0000-7000-8000-0000000000a3'
+DAY = '01900000-0000-7000-8000-0000000000a4'
+WROTE = '01900000-0000-7000-8000-0000000000a5'
+
+
+def setup(s, today, earlier):
+    ops = [{'op': 'create', 'kind': 'page', 'id': P, 'title': 'Work'},
+           {'op': 'create', 'id': TASK, 'parent': P, 'text': f'TODO Send the report {{deadline:: {today}}}', 'sort': 'a0'},
+           {'op': 'create', 'parent': P, 'text': f'Tiles arrive {{date:: {today}}}', 'sort': 'a1'},
+           {'op': 'create', 'parent': P, 'text': f'Old invoice {{date:: {earlier}}}', 'sort': 'a2'},
+           {'op': 'create', 'parent': P, 'text': 'No date at all', 'sort': 'a3'},
+           {'op': 'create', 'id': FEED, 'parent': P, 'text': 'Feed {view:: group:published:day sort:-published}', 'sort': 'a4'},
+           {'op': 'create', 'kind': 'page', 'title': 'Projects/Alpha'},
+           {'op': 'create', 'kind': 'page', 'id': DAY, 'title': today},
+           {'op': 'create', 'id': WROTE, 'parent': DAY, 'text': f'Written today, due {{deadline:: {today}}}'}]
+    for i in range(14):
+        ops.append({'op': 'create', 'parent': FEED, 'text': f'Item {i} {{published:: {today} {8 + i % 10:02d}:{i:02d}}}'})
+    s.ops(*ops)
+
+
+@test
+def a_day_shows_what_is_dated_on_it():
+    s = Server()
+    today = datetime.date.today().isoformat()
+    earlier = (datetime.date.today() - datetime.timedelta(days=40)).isoformat()
+    setup(s, today, earlier)
+    try:
+        with browser() as b:
+            errors = []
+            page = open_page(b, s.url, errors)
+            dated = '.today [data-view=dated]'
+            page.wait_for_selector(f'{dated} h2:text("16 notes dated this day")')
+            headings = page.locator(f'{dated} > section > h4, {dated} > details summary h4').all_inner_texts()
+            assert headings == ['Published', 'Dated', 'Due'], headings
+            assert page.locator(f'{dated} > details:not([open])').count() == 1, 'the 14 feed items start folded'
+            assert page.inner_text(f'{dated} > details summary .view-count') == '14'
+            assert 'date' not in page.inner_text(f'{dated} > section:has(h4:text("Dated"))'), 'the date the heading says is left out'
+            assert 'No date' not in page.inner_text(dated)
+            assert 'Written today' not in page.inner_text(dated), 'what is on the day itself is in its tree, not twice'
+
+            page.click(f'{dated} li[data-node="{TASK}"] .task-box')                   # a task there is the task itself
+            page.wait_for_function(f"""() => fetch('api/v1/page?title=Work').then((r) => r.json())
+                .then((p) => p.blocks.find((b) => b.id === '{TASK}').text.startsWith('DOING'))""")
+
+            page.evaluate("window.scrollTo(0, document.body.scrollHeight)")              # a day with only a dated note
+            page.wait_for_selector(f'.journal-day[data-day="{earlier}"] [data-view=dated] .query-text:text("Old invoice")', timeout=15000)
+
+            page.goto(s.url + f'#/page/{today}/{WROTE}')                                # zoomed in: the block, no day view
+            page.wait_for_selector('.crumbs')
+            assert page.locator('[data-view=dated]').count() == 0
+            assert errors == [], errors
+    finally:
+        s.stop()
+
+
+@test
+def a_plugin_adds_a_kind_of_page_and_a_view_on_it():
+    s = Server()
+    setup(s, datetime.date.today().isoformat(), '2026-01-01')
+    try:
+        with browser() as b:
+            errors = []
+            page = open_page(b, s.url + '#/page/Projects%2FAlpha', errors)
+            page.wait_for_selector('.page-title h1')
+            page.evaluate("""() => {
+                const demo = window.notd.forPlugin('demo');
+                demo.layouts.kind({ id: 'project', match: (p) => p.title.startsWith('Projects/') });
+                demo.layouts.view({ id: 'work', on: 'demo.project', place: 'before', title: 'From the work page',
+                                    query: () => 'page:Work has:date sort:text', where: false });
+            }""")
+            page.wait_for_selector('[data-view="demo.work"] h2:text("From the work page")')
+            texts = page.locator('.page-views.before [data-view="demo.work"] .query-text').all_inner_texts()
+            assert [t.split('\n')[0].strip() for t in texts] == ['Old invoice', 'Tiles arrive'], texts
+            page.goto(s.url + '#/page/Work')
+            page.wait_for_selector('.page-title h1:text("Work")')
+            assert page.locator('[data-view="demo.work"]').count() == 0, 'only on its kind of page'
+            page.goto(s.url + '#/page/Projects%2FAlpha')
+            page.wait_for_selector('[data-view="demo.work"]')
+            page.evaluate("window.notd.forPlugin('demo').layouts.remove('work')")
+            page.wait_for_selector('[data-view="demo.work"]', state='detached')
+            assert errors == [], errors
+    finally:
+        s.stop()
+
+
+if __name__ == '__main__':
+    run()

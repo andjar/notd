@@ -266,12 +266,6 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 0
 [data-slot="page.after"] > .panel h2 { padding-left: var(--inset); margin-bottom: 0.5rem; }
 [data-slot="page.after"] > .panel summary { padding-left: var(--inset); }
 [data-slot="page.after"] > .panel summary h2 { padding-left: 0; }
-.ref-group { margin-bottom: 1.25rem; }
-.ref-page { font: 600 1.05rem/1.3 var(--font-title); color: var(--fg); text-decoration: none; display: block; margin: 0 0 0.25rem var(--inset); }
-.ref-page:hover { color: var(--accent); }
-.ref-block { display: grid; grid-template-columns: var(--bullet-w) minmax(0, 1fr); align-items: start; padding: 0.1rem 0.25rem 0.1rem 0; margin-left: var(--toggle-w); border-radius: var(--radius); }
-.ref-block:hover { background: var(--bg-soft); }
-.ref-block .bullet { height: var(--row); }
 
 /* Phones and tablets. */
 .topbar { padding-top: env(safe-area-inset-top); padding-left: max(0.5rem, env(safe-area-inset-left)); padding-right: max(0.5rem, env(safe-area-inset-right)); }

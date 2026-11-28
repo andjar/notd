@@ -20,15 +20,9 @@
 .content:has(> p > .task-done) > p { text-decoration: line-through; text-decoration-color: var(--fg-faint); }
 .content:has(> p > .task-cancelled) > p { text-decoration: line-through; }
 
-/* The agenda on a journal page: a soft box in line with the notes, only when it has something to show. */
-[data-panel="tasks:agenda"] { margin: 0 0 1.75rem var(--inset); padding: 0.75rem 1rem 0.85rem; background: var(--bg-soft); border-radius: var(--radius-lg); }
-[data-panel="tasks:agenda"]:not(:has(li)) { display: none; }
-.agenda h2 { margin: 0 0 0.2rem; padding: 0; font-size: 0.8rem; font-weight: 600; color: var(--fg-soft); }
-.agenda ul + h2 { margin-top: 0.6rem; }
-.agenda ul { list-style: none; margin: 0; padding: 0; }
-.agenda li { display: flex; gap: 0.5rem; align-items: baseline; padding: 0.1rem 0; flex-wrap: wrap; }
-.agenda a { color: var(--fg); text-decoration: none; }
-.agenda a:hover { color: var(--accent); }
-.agenda li span { font-size: 0.8rem; color: var(--fg-soft); }
+/* To do, on today's journal: a soft box in line with the notes, only when it has something to show. */
+.page-view.view-tasks-agenda { margin: 0 0 1.75rem var(--inset); padding: 0.65rem 1rem 0.75rem; background: var(--bg-soft); border-radius: var(--radius-lg); }
+.page-view.view-tasks-agenda > .view-title, .page-view.view-tasks-agenda > section, .page-view.view-tasks-agenda > details { margin-left: 0; padding-left: 0; }
+.view-tasks-agenda section h4 { margin-top: 0.3rem; }
 .agenda .overdue { color: var(--danger); }
 .agenda .agenda-page { color: var(--fg-faint); }

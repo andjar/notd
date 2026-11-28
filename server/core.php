@@ -9,21 +9,9 @@ if (PHP_SAPI === 'cli') {                   // tools and tests; requests are che
     try { Http::requireExtensions(); } catch (HttpError $e) { fwrite(STDERR, "notd: {$e->getMessage()}\n"); exit(1); }
 }
 
-require_once __DIR__ . '/db.php';
-require_once __DIR__ . '/nodes.php';
-require_once __DIR__ . '/sortkeys.php';
-require_once __DIR__ . '/ops.php';
-require_once __DIR__ . '/indexer.php';
-require_once __DIR__ . '/read.php';
-require_once __DIR__ . '/search.php';
-require_once __DIR__ . '/query.php';
-require_once __DIR__ . '/files.php';
-require_once __DIR__ . '/feed.php';
-require_once __DIR__ . '/auth.php';
-require_once __DIR__ . '/markdown.php';
-require_once __DIR__ . '/plugins.php';
-require_once __DIR__ . '/actions.php';
-require_once __DIR__ . '/jobs.php';
+foreach (['db', 'nodes', 'sortkeys', 'ops', 'indexer', 'read', 'search', 'query', 'files', 'feed', 'auth', 'markdown', 'plugins', 'actions', 'jobs'] as $part) {
+    require_once __DIR__ . "/$part.php";       // in this order: each needs only those before it
+}
 
 @date_default_timezone_set(Config::get('timezone') ?? date_default_timezone_get());   // the clock days and hours are read by
 Ops::$listeners['index'] = [Indexer::class, 'onChange'];
