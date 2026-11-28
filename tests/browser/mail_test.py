@@ -56,10 +56,10 @@ def a_dropped_message_becomes_a_note_with_a_reference_where_it_was_dropped():
         s.stop()
 
 
-PASTE = """([selector, text]) => {
+PASTE = """([, text]) => {                 // to what has the focus, as a real paste
   const dt = new DataTransfer();
   dt.setData('text/plain', text);
-  document.querySelector(selector).dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+  document.activeElement.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
 }"""
 
 
@@ -82,9 +82,10 @@ def an_outlook_message_and_a_pasted_raw_message_become_notes():
             page.click(f'.block[data-id="{B1}"] .content')                        # Gmail: Show original, Copy to clipboard
             page.keyboard.press('End')
             page.keyboard.type(' and Gmail: ')
+            page.wait_for_selector(f'.block[data-id="{B1}"].editing')
             page.evaluate(PASTE, [f'.block[data-id="{B1}"] .content', RAW])
             page.wait_for_selector('[data-panel=status] [role=status]:has-text("Added the e-mail “Blabærsyltetøy for møte”")')
-            page.wait_for_function(f"document.querySelector('.block[data-id=\"{B1}\"] .content').textContent.includes('((')")
+            page.wait_for_function(f"document.querySelector('.block[data-id=\"{B1}\"] .content')?.textContent.includes('((')")
             page.keyboard.press('Escape')
             page.wait_for_selector(f'.block[data-id="{B1}"] a.block-ref:text("Email: Blabærsyltetøy for møte #mail")')
             assert 'Delivered' not in page.text_content(f'.block[data-id="{B1}"] .content') and 'Message-ID' not in page.text_content(f'.block[data-id="{B1}"] .content')
