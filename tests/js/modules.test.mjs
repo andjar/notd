@@ -20,7 +20,7 @@ function specifiers(source) {
     .replace(/^[ \t]*\/\/.*$/gm, ' ');
   const found = [];
   const patterns = [
-    /\b(?:import|export)\s*(?:[\w*$\s{},]*?\bfrom\s*)?(['"])([^'"\n]+)\1/g,   // import x from '…', export { y } from '…', import '…'
+    /(?<!['"\w$.])(?:import|export)\s*(?:[\w*$\s{},]*?\bfrom\s*)?(['"])([^'"\n]+)\1/g,   // import x from '…', export { y } from '…', import '…'
     /\bimport\s*\(\s*(['"])([^'"\n]+)\1\s*\)/g,                               // import('…')
   ];
   for (const re of patterns) for (const m of code.matchAll(re)) found.push(m[2]);
@@ -52,6 +52,7 @@ test('the specifier finder sees every form of import', () => {
      * import n from 'in-a-doc-comment';
      */
     const url = "http://example.com/"; import m from './m.js'; const re = /\/*/; import o from './o.js';
+    commands.register({ id: 'import', title: 'Import a file' }); const p = { export: 'x' };
   `), ['./a.js', '../b.js', './e.js', './f.js', './g.js', './h.js', 'lit-html', './m.js', './o.js', './j.js']);
 });
 

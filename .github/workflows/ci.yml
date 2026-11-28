@@ -50,6 +50,8 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: pdo_sqlite, mbstring, intl
           coverage: none
+      - name: Sample Outlook archive for the pst plugin's tests
+        run: sh plugins/pst/tests/fetch-enron.sh
       - name: Unit tests
         run: |
           if [ ! -f tests/php/run.php ]; then echo "No PHP test runner yet."; exit 0; fi
@@ -89,6 +91,9 @@ jobs:
           php-version: '8.3'
           extensions: pdo_sqlite, mbstring, intl
           coverage: none
+      - name: Sample Outlook archive for the pst plugin's tests
+        if: steps.find.outputs.found == 'true'
+        run: sh plugins/pst/tests/fetch-enron.sh
       - name: Browser tests
         if: steps.find.outputs.found == 'true'
         run: |

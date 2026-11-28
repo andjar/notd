@@ -74,8 +74,8 @@ test('a .msg becomes a note like an .eml; an attached e-mail becomes a note unde
     $blocks = Read::page($pdo, 'Inbox')['blocks'];
     eq("Email: attachmentFiles #mail\n{from:: hmailuser@hmailserver.test} {date:: 2023-11-01 01:48}", $blocks[0]['text']);
     eq("**From:** hmailuser <hmailuser@hmailserver.test>\n**To:** <hmailuser@hmailserver.test>\n**Date:** 2023-11-01 01:48\n\nattachmentFiles", $blocks[1]['text']);
-    eq(1, preg_match('/^!\[jpg\.jpg\]\(file:[0-9a-f-]{36}\) !\[png\.png\]\(file:[0-9a-f-]{36}\)\nNot stored: tif\.tif: /', $blocks[2]['text']), $blocks[2]['text']);
-    eq(['tif.tif: Files of type .tif are not accepted.'], $r['warnings']);
+    eq(1, preg_match('/^!\[jpg\.jpg\]\(file:[0-9a-f-]{36}\) !\[png\.png\]\(file:[0-9a-f-]{36}\) !\[tif\.tif\]\(file:[0-9a-f-]{36}\)$/', $blocks[2]['text']), $blocks[2]['text']);
+    eq([], $r['warnings']);
     eq(false, Mail::add($pdo, file_get_contents(MAIL . '/attachments.msg'), 'Inbox')['added'], 'once');
 
     $outer = Mail::add($pdo, file_get_contents(MAIL . '/attached-email.msg'), 'Inbox');

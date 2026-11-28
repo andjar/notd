@@ -5,6 +5,7 @@
 declare(strict_types=1);
 
 /** Allowed extensions and the content types they may have (as PHP's finfo sees them). */
+const OLE = ['application/vnd.ms-office', 'application/CDFV2', 'application/x-ole-storage'];   // what finfo may call an old Office file
 const FILE_TYPES = [
     'png' => ['image/png'], 'jpg' => ['image/jpeg'], 'jpeg' => ['image/jpeg'], 'gif' => ['image/gif'],
     'webp' => ['image/webp'], 'avif' => ['image/avif'], 'svg' => ['image/svg+xml', 'text/xml', 'text/plain'],
@@ -15,7 +16,9 @@ const FILE_TYPES = [
     'zip' => ['application/zip'], 'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'],
     'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip'],
     'pptx' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/zip'],
-    'odt' => ['application/vnd.oasis.opendocument.text', 'application/zip'],
+    'odt' => ['application/vnd.oasis.opendocument.text', 'application/zip'], 'ods' => ['application/vnd.oasis.opendocument.spreadsheet', 'application/zip'],
+    'doc' => ['application/msword', ...OLE], 'xls' => ['application/vnd.ms-excel', ...OLE], 'ppt' => ['application/vnd.ms-powerpoint', ...OLE], 'msg' => ['application/vnd.ms-outlook', ...OLE],
+    'rtf' => ['text/rtf', 'application/rtf', 'text/plain'], 'tif' => ['image/tiff'], 'tiff' => ['image/tiff'], 'eml' => ['message/rfc822', 'text/plain'],
 ];
 const FILE_MAX_BYTES = 50 * 1024 * 1024;
 

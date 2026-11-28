@@ -39,3 +39,6 @@ staging-data/
 # Your own actions are yours, not notd's
 actions/*
 !actions/README.md
+
+# Fetched for the Outlook archive tests (plugins/pst/tests/fetch-enron.sh)
+plugins/pst/tests/fixtures/enron.pst
