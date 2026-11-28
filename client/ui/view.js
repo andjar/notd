@@ -1,0 +1,202 @@
+// Views: notes found by a query (or loaded some other way), shown in place and
+// run again when notes change. One renderer for everything that shows notes
+// besides the tree: {{query}} (ui/query.js), a block's {view:: …}, and the
+// views layouts put on pages (lib/layouts.js, client/layouts.js).
+//
+// A view is plain data, with functions where it needs them; each function gets
+// the context ({ page, journal, zoom } on a page) as its last argument:
+//
+//   query: 'tag:mail sort:-date' or (ctx) => …   where the notes come from: a query,
+//   load: async (ctx) => nodes or groups          or anything that gives notes; a group is { value, nodes },
+//                                                 and may have href, making its heading a link
+//   group: (node, ctx) => 'Due'                   groups worked out here, in the order they first come
+//                                                 (after sort, so the group with the first note leads)
+//                                                 (else the query's own group:, if it has one)
+//   sort: (a, b, ctx) => number                   within a group
+//   fold: 12                                      a group with more notes than this starts folded
+//   show: 'notes' | 'table' | (el, nodes, ctx) => void
+//   columns: 'rating,year'                        for a table
+//   title: 'Linked references' or (count, ctx) => string or a Node; none if left out
+//   empty: 'Nothing matches.'                     null: the view hides itself when it finds nothing
+//   where: false                                  leave out the page each note is on (a dot before the
+//                                                 note opens it instead)
+//   strip: 'published' or (node, ctx) => key      leave this field out of each note (a heading says it)
+//   skip: id                                      leave this note out (the block a query is in)
+//   more: '; open the block to see them all'      added to "The first 100" when the limit is reached
+//
+// Views run again when notes change, a moment later and once for a batch, and
+// only when they are on screen or near it: one far down a long journal runs when
+// it is scrolled to.
+
+import { api } from '../lib/api.js';
+import { remote } from '../lib/remote.js';
+import { pageLink, dayLabel } from '../lib/route.js';
+
+const live = new Set();
+let again = 0;
+const near = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    e.target.notdNear = e.isIntersecting;
+    if (e.isIntersecting && e.target.notdStale) e.target.notdRun?.();
+  }
+}, { rootMargin: '800px' });
+
+function refreshAll() {
+  clearTimeout(again);
+  again = setTimeout(() => {
+    for (const host of live) {
+      if (!host.isConnected) { live.delete(host); near.unobserve(host); continue; }
+      if (host.notdNear === false) host.notdStale = true;      // runs when it comes into view
+      else host.notdRun();
+    }
+  }, 250);
+}
+document.addEventListener('notd:changes', refreshAll);
+document.addEventListener('notd:changed-elsewhere', refreshAll);
+
+export const el = (tag, props = {}, ...children) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...children.filter((c) => c !== null && c !== undefined && c !== false));
+  return e;
+};
+
+const call = (v, ...args) => (typeof v === 'function' ? v(...args) : v);
+
+/**
+ * Draws a view into host and keeps it up to date. ctx: { renderText, depth, page, journal, zoom }.
+ * Returns a function that runs it again now.
+ */
+export function showView(host, view, ctx) {
+  host.classList.add('view');
+  let asked = 0;
+  host.notdRun = async () => {
+    host.notdStale = false;
+    const mine = ++asked;
+    let groups;
+    let options = {};
+    const q = call(view.query, ctx);
+    try {
+      if (q) {
+        const r = await api.query(q);
+        groups = r.groups ?? [{ value: undefined, nodes: r.nodes }];
+        options = r.options ?? {};
+      } else {
+        const got = (await view.load?.(ctx)) ?? [];
+        groups = got.length && got[0].nodes ? got : [{ value: undefined, nodes: got }];
+      }
+    } catch (e) {
+      if (mine === asked) host.replaceChildren(el('p', { className: 'query-note error', textContent: `${q ?? view.title ?? ''}: ${e.message}` }));
+      return;
+    }
+    if (mine !== asked || !host.isConnected) return;          // a newer run, or gone
+    draw(host, view, ctx, groups, options, q ?? '');
+  };
+  live.add(host);
+  near.observe(host);
+  host.notdRun();
+  return host.notdRun;
+}
+
+function draw(host, view, ctx, groups, options, q) {
+  for (const g of groups) g.nodes = g.nodes.filter((n) => n.id !== view.skip);
+  let all = groups.flatMap((g) => g.nodes);
+  remote.remember(all.filter((n) => n.kind === 'block'));
+  if (view.group) {                                          // groups worked out here, in the order of the sort
+    if (view.sort) all = [...all].sort((a, b) => view.sort(a, b, ctx));
+    const by = new Map();
+    for (const n of all) {
+      const key = view.group(n, ctx) ?? null;
+      if (!by.has(key)) by.set(key, []);
+      by.get(key).push(n);
+    }
+    groups = [...by].map(([value, nodes]) => ({ value, nodes, label: value ?? '' }));
+  }
+  if (view.sort) for (const g of groups) g.nodes.sort((a, b) => view.sort(a, b, ctx));
+  all = groups.flatMap((g) => g.nodes);
+  host.hidden = !all.length && view.empty === null;
+  const title = view.title === undefined ? null : call(view.title, all.length, ctx);
+  const head = title === null || title === '' ? null : typeof title === 'string' ? el('h2', { className: 'view-title', textContent: title }) : title;
+
+  const [, field, by] = /(?:^|\s)group:([^\s:]+)(?::(day|hour|month|year))?(?=\s|$)/i.exec(q)?.map((x) => x?.toLowerCase()) ?? [];
+  const strip = view.strip ?? null;
+  const show = (nodes) => typeof view.show === 'function' ? showWith(view.show, nodes, ctx)
+    : (view.show === 'table' || options.view === 'table') ? table(nodes, view.columns ?? options.columns, ctx, view.where !== false)
+    : items(nodes, ctx, view.where !== false, strip);
+  let day = null;
+  const body = groups.flatMap((g) => {
+    if (g.value === undefined) return [show(g.nodes)];
+    if (!view.group && by === 'hour' && g.value !== null) {   // a heading per day, then the hours
+      const out = g.value.slice(0, 10) === day ? [] : [el('h4', { className: 'query-day', textContent: dayLabel(g.value.slice(0, 10)) })];
+      day = g.value.slice(0, 10);
+      return [...out, section(`${g.value.slice(11, 13)}:00`, g.nodes, show, view.fold, 'h5')];
+    }
+    return [section(view.group ? g.label || '(none)' : heading(g.value, by, field), g.nodes, show, view.fold, 'h4', g.href)];
+  });
+  const limit = Number(/(?:^|\s)limit:(\d+)/.exec(q)?.[1] ?? 100);
+  const more = q && all.length >= limit ? el('p', { className: 'query-note', textContent: `The first ${all.length}${view.more ?? ''}.` }) : null;
+  const empty = el('p', { className: 'query-note', textContent: view.empty ?? 'Nothing matches.' });
+  host.replaceChildren(...[head, ...(all.length ? body : view.empty === null ? [] : [empty]), more].filter(Boolean));
+}
+
+/** A group: a heading (a link with href) and its notes; folded (a <details>) when it has more than `fold`. */
+function section(label, nodes, show, fold, tag, href) {
+  const h = el(tag, {}, href ? el('a', { href, textContent: label }) : label);
+  if (fold !== undefined && nodes.length > fold) {
+    return el('details', { className: 'view-group' }, el('summary', {}, h, el('span', { className: 'view-count', textContent: String(nodes.length) })), show(nodes));
+  }
+  return el('section', {}, h, show(nodes));
+}
+
+function showWith(fn, nodes, ctx) {
+  const box = el('div', { className: 'view-custom' });
+  fn(box, nodes, ctx);
+  return box;
+}
+
+/** A group's heading: a day as a date in the reader's language, a month as "November 2026". */
+function heading(value, by) {
+  if (value === null) return by ? '(no date)' : '(none)';
+  if (by === 'day') return dayLabel(value);
+  if (by === 'month' && /^\d{4}-\d{2}$/.test(value)) return new Date(`${value}-01T00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+  return value;
+}
+
+const whereLink = (n) => n.kind === 'page' ? pageLink(n.title) : pageLink(n.pageTitle ?? '', n.id);
+
+const fieldPattern = (key) => new RegExp(` ?\\{${key.replace(/[^a-z0-9_-]/gi, '\\$&')}::[^}\\n]*\\}`, 'gi');
+
+function items(nodes, ctx, where, field) {
+  const fixed = typeof field === 'string' ? fieldPattern(field) : null;
+  return el('ul', { className: 'query-items' }, ...nodes.map((n) => {
+    const key = typeof field === 'function' ? field(n, ctx) : null;
+    const strip = fixed ?? (key ? fieldPattern(key) : null);
+    const li = el('li', { className: 'query-item' });
+    li.dataset.node = n.id;
+    if (n.kind === 'page') {
+      li.append(el('a', { className: 'query-page', href: pageLink(n.title), textContent: dayLabel(n.title) }));
+      return li;
+    }
+    const text = el('div', { className: 'query-text' });
+    ctx.renderText(text, strip ? n.text.replace(strip, '') : n.text, n, (ctx.depth ?? 0) + 1);
+    if (!where) li.append(el('a', { className: 'query-open', href: whereLink(n), ariaLabel: 'Open this note' }));
+    li.append(text);
+    if (where) li.append(el('a', { className: 'query-where', href: whereLink(n), textContent: dayLabel(n.pageTitle ?? '') }));
+    return li;
+  }));
+}
+
+function table(nodes, columns, ctx, where) {
+  const keys = columns ? String(columns).split(',').map((c) => c.trim()).filter(Boolean)
+    : [...new Set(nodes.flatMap((n) => Object.keys(n.fields ?? {})))].slice(0, 6);
+  const head = el('tr', {}, el('th', { textContent: 'Note' }), ...keys.map((k) => el('th', { textContent: k })), where ? el('th', { textContent: 'Page' }) : null);
+  const rows = nodes.map((n) => {
+    const first = el('td');
+    if (n.kind === 'page') first.append(el('a', { href: pageLink(n.title), textContent: dayLabel(n.title) }));
+    else ctx.renderText(first, n.text.split('\n')[0].replace(/\{[A-Za-z0-9_.-]+::[^}\n]*\}/g, '').trim(), n, (ctx.depth ?? 0) + 1);
+    const tr = el('tr', {}, first, ...keys.map((k) => el('td', { textContent: (n.fields?.[k.toLowerCase()] ?? []).join(', ') })),
+      where ? el('td', {}, n.kind === 'page' ? null : el('a', { href: whereLink(n), textContent: dayLabel(n.pageTitle ?? '') })) : null);
+    tr.dataset.node = n.id;
+    return tr;
+  });
+  return el('div', { className: 'query-table' }, el('table', {}, el('thead', {}, head), el('tbody', {}, ...rows)));
+}

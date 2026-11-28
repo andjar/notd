@@ -6,7 +6,8 @@
 //
 // Filters: key:value, key!=value, key>N (>=, <, <=; numbers compare as numbers,
 // anything else as text, so ISO dates work), has:key, and the built-in keys
-// kind:, page:, tag:, links:, created> and updated> (dates). Free words and
+// kind:, page:, parent:, tag:, links:, on: (a field dated that day, month or year),
+// created> and updated> (dates). Free words and
 // "phrases" search the text. A leading - negates a filter; OR joins the filters
 // on either side of it. Options: sort:key or sort:-key (repeatable; also title,
 // text, created, updated), limit:N,
@@ -141,6 +142,9 @@ final class Query
             case 'kind':
                 self::onlyColon($key, $opr);
                 return ['n.kind = ?', [strtolower($value)]];
+            case 'on':                                      // any field whose value starts with the date: on:2026-11-28
+                self::onlyColon($key, $opr);
+                return ['n.id IN (SELECT node_id FROM fields WHERE value >= ? AND value < ?)', [$value, "$value~"]];
             case 'parent':
                 self::onlyColon($key, $opr);
                 return ['n.parent_id = ?', [strtolower(trim($value, '()'))]];

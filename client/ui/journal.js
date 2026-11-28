@@ -65,7 +65,7 @@ export class JournalScreen {
     const body = document.createElement('div');
     section.append(body);
     if (this.sentinel?.parentNode === this.root) this.root.insertBefore(section, this.sentinel); else this.root.append(section);
-    const screen = new PageScreen(body, { announce: isToday });
+    const screen = new PageScreen(body, { announce: isToday, journal: true });
     this.days.push(screen);
     await screen.show(title);
   }

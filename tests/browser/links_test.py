@@ -57,13 +57,16 @@ def linked_references_list_blocks_that_link_here():
         with browser() as b:
             errors = []
             page = open_page(b, s.url + '#/page/%C3%98stfold', errors)
-            page.wait_for_selector('[data-panel=backlinks] h2:text("2 linked references")')
-            assert page.inner_text('[data-panel=backlinks] .ref-page') == 'Trips'
-            blocks = page.locator('[data-panel=backlinks] .ref-block .content').all_inner_texts()
+            page.wait_for_selector('[data-view=backlinks] h2:text("2 linked references")')
+            assert page.inner_text('[data-view=backlinks] section h4 a') == 'Trips'
+            assert page.get_attribute('[data-view=backlinks] section h4 a', 'href') == '#/page/Trips'
+            blocks = page.locator('[data-view=backlinks] .query-text').all_inner_texts()
             assert [x.replace('\n', '') for x in blocks] == ['went to Østfold and #Østfold', 'also ostfold county'], blocks
-            assert page.get_attribute('[data-panel=backlinks] .ref-block .bullet', 'href') == f'#/page/Trips/{X}'
+            assert page.get_attribute('[data-view=backlinks] .query-open', 'href') == f'#/page/Trips/{X}'
             page.evaluate("location.hash = '#/page/Trips'")
-            page.wait_for_selector('[data-panel=backlinks] h2:text("No linked references")')
+            page.wait_for_selector('.page-title h1:text("Trips")')
+            page.wait_for_timeout(300)
+            assert page.locator('[data-view=backlinks]:not([hidden])').count() == 0, 'no references: nothing shown'
             assert errors == [], errors
     finally:
         s.stop()
@@ -77,7 +80,7 @@ def renaming_a_page_rewrites_the_links_to_it():
         with browser() as b:
             errors = []
             page = open_page(b, s.url + '#/page/%C3%98stfold', errors)
-            page.wait_for_selector('[data-panel=backlinks] h2:text("2 linked references")')
+            page.wait_for_selector('[data-view=backlinks] h2:text("2 linked references")')
             page.click('.page-title h1')
             page.keyboard.type('Viken county')
             page.keyboard.press('Enter')

@@ -1,5 +1,6 @@
-// The page on screen: loads it, draws its outline, and keeps one outbox for the
-// whole app so unsent changes survive moving between pages.
+// The page on screen: loads it, draws its outline and the views its kind of
+// page shows around it (client/layouts.js), and keeps one outbox for the whole
+// app so unsent changes survive moving between pages.
 
 import { html, render } from '../lib/html.js';
 import { api, ApiError } from '../lib/api.js';
@@ -15,6 +16,8 @@ import { Drag } from './drag.js';
 import { SlashMenu } from './menus.js';
 import { acceptFiles } from './attach.js';
 import { mountQuery } from './query.js';
+import { showView } from './view.js';
+import { layouts } from '../lib/layouts.js';
 
 export const outbox = new Outbox({
   send: (ops) => api.ops(ops),
@@ -30,11 +33,18 @@ const live = new Set();
 /** The page screens on show (one page, or the days of the journal). */
 export function liveScreens() { return [...live]; }
 
-/** One page: its outline, editor and link suggestions. announce: tell the app which page is shown. */
+let relayout = 0;
+document.addEventListener('notd:layouts', () => {          // a view was added or taken away
+  cancelAnimationFrame(relayout);
+  relayout = requestAnimationFrame(() => { for (const s of live) s.drawViews(); });
+});
+
+/** One page: its outline, editor and link suggestions. announce: tell the app which page is shown; journal: a day in the journal. */
 export class PageScreen {
-  constructor(root, { announce = true } = {}) {
+  constructor(root, { announce = true, journal = false } = {}) {
     this.root = root;
     this.announce = announce;
+    this.journal = journal;
     this.outline = new Outline({ outbox, onChange: (c) => { this.view?.update(c); this.editor?.external(c); } });
     this.view = null;
     this.page = null;
@@ -115,7 +125,26 @@ export class PageScreen {
     add.setAttribute('aria-label', 'Add a block');
     add.addEventListener('click', () => this.#addAtEnd());
     this.root.append(add);
+    this.before = Object.assign(document.createElement('div'), { className: 'page-views before' });
+    this.after = Object.assign(document.createElement('div'), { className: 'page-views after' });
+    host.before(this.before);
+    this.root.append(this.after);
+    this.drawViews();
     if (this.announce) this.root.dispatchEvent(new CustomEvent('notd:page', { bubbles: true, detail: { page } }));
+  }
+
+  /** The views this kind of page shows before and after its tree. */
+  drawViews() {
+    if (!this.page || !this.before) return;
+    const ctx = { page: this.page, journal: this.journal, zoom: this.view?.zoom ?? null, renderText };
+    this.before.replaceChildren();
+    this.after.replaceChildren();
+    for (const v of layouts.for(this.page, ctx)) {
+      const box = Object.assign(document.createElement('section'), { className: `page-view view-${v.id.replace(/[^\w-]/g, '-')}` });
+      box.dataset.view = v.id;
+      (v.place === 'before' ? this.before : this.after).append(box);
+      showView(box, v, ctx);
+    }
   }
 
   /** Page › ancestor › ... links above a zoomed block. */

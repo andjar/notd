@@ -72,8 +72,52 @@ export function activate(notd) {
 | `on(event, fn)` | Listens for `route`, `page`, `saving` and `renamed`. |
 | `notice(text, { error, sticky })` | Shows a short message in the bar above the page for a few seconds (an error a little longer, a sticky one until the next message). |
 | `files.register({ accept(file), handle(file, { block }) })` | Takes files of a kind of its own when they are pasted, dropped or picked, instead of having them stored: `handle` returns the text to put in the block (`block` is null when the file was dropped onto the page), or `''`. With `acceptText(text)` and `handleText(text, { block })` it takes pasted text of its kind too, instead of having it typed in. The mail plugin takes `.eml` and `.msg` files, and pasted raw messages, this way. |
+| `layouts.kind({ id, match(page, ctx) })` | Adds a kind of page (registered as `<plugin>.<id>`), for views to be shown on. See [Layouts](#layouts-what-pages-show). |
+| `layouts.view({ id, on, place, order, when, ... })` | Adds a view on a kind of page; `layouts.remove(id)` takes it away. |
+| `layouts.show(el, view)` | Draws a view anywhere (a panel, a widget) with the same renderer, kept up to date. |
 
 
+
+## Layouts: what pages show
+
+What a page shows around its own notes is a list of **views**, chosen by the **kinds of page** it is. A kind is a test on the page; a view is where notes come from (a query, or a loader) and how they are shown. The core's kinds and views are in `client/layouts.js`: `page` (every page: the pages under it, linked references) and `day` (a journal date: the notes dated on it). The tasks plugin adds **To do** to today the same way:
+
+```js
+notd.layouts.view({
+  id: 'agenda', on: 'day', place: 'before', order: 10,       // above the day's notes
+  when: ({ page, zoom }) => !zoom && page.title === today,   // ctx: { page, journal, zoom }
+  title: 'To do',
+  load: async ({ page }) => [{ value: 'Late', nodes: [...] }, { value: 'In progress', nodes: [...] }],
+  empty: null,                                                 // hidden when there is nothing
+});
+```
+
+A plugin can add a kind of page of its own and put views on it:
+
+```js
+notd.layouts.kind({ id: 'project', match: (page) => page.title.startsWith('Projects/') });
+notd.layouts.view({ id: 'open', on: 'myplugin.project', title: 'Open tasks',
+  query: ({ page }) => `task:open page:"${page.title}" sort:deadline`, where: false });
+```
+
+A view takes:
+
+| Option | What it does |
+|---|---|
+| `on` | The kind of page, or a list of kinds: `page`, `day`, or `<plugin>.<id>`. |
+| `place`, `order` | `before` or `after` the page's own notes (after by default), and the order among the views there (low first). |
+| `when(ctx)` | Leaves the view out when it returns false. `ctx` is `{ page, journal, zoom }`: `journal` is true for a day shown in the journal, `zoom` is the block zoomed into. |
+| `query` | A query string, or `(ctx) => string`. |
+| `load(ctx)` | Instead of a query: a promise of nodes, or of groups `{ value, nodes, href }` (a group with `href` has a link as its heading). |
+| `group(node, ctx)`, `sort(a, b, ctx)` | Groups worked out in the browser, in the order they first come, and the order within each. |
+| `fold` | A group with more notes than this starts folded. |
+| `show` | `notes` (the default), `table` (with `columns`), or `(el, nodes, ctx) => void` to draw them yourself. |
+| `title` | A heading: a string, or `(count, ctx) => string`. |
+| `empty` | What to say when nothing is found; `null` hides the view then. |
+| `where` | `false` leaves out the page each note is on (a dot before the note opens it instead). |
+| `strip` | A field to leave out of each note, or `(node, ctx) => key`, when a heading says it already. |
+
+Views run again a moment after notes change, and only while they are on screen or near it, so a long journal stays quick.
 
 ## Server code
 

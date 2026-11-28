@@ -1,7 +1,6 @@
 // The tasks plugin in the browser: draws the keyword as a checkbox and a word,
 // adds commands and an agenda on journal pages.
 
-import { html, render } from '../../client/lib/html.js';
 import { LEAD, toggle, cycle, nextState, setKeyword, setField, keyword, stamp } from './lib/tasks.js';
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -54,28 +53,23 @@ export function activate(notd) {
     notd.commands.register({ id: `query-${id}`, title, slash: true, slashOnly: true, run: (ctx) => ctx.insert(`{{query ${q(ctx)}}}`) });
   }
 
-  notd.panels.register({ id: 'agenda', slot: 'page.before', order: 10, when: (ctx) => !!ctx.page && /^\d{4}-\d{2}-\d{2}$/.test(ctx.page.title), render: (el, ctx) => agenda(notd, el, ctx.page.title) });
-}
-
-/** On a journal page: what is scheduled or due on that day or overdue, and what is in progress. */
-async function agenda(notd, el, day) {
-  const q = (s) => notd.api.query(s).then((r) => r.nodes).catch(() => []);
-  const [scheduled, due, doing] = await Promise.all([
-    q(`task:open scheduled<=${day} sort:scheduled limit:50`),
-    q(`task:open deadline<=${day} sort:deadline limit:50`),
-    q('task:doing sort:start limit:50'),
-  ]);
-  const seen = new Set();
-  const uniq = (list) => list.filter((n) => !seen.has(n.id) && seen.add(n.id));
-  const groups = [['Scheduled', uniq(scheduled), 'scheduled'], ['Deadlines', uniq(due), 'deadline'], ['In progress', uniq(doing), 'start']].filter((g) => g[1].length);
-  if (!groups.length) { render('', el); el.hidden = true; return; }
-  el.hidden = false;
-  const label = (n, f) => {
-    const v = n.fields?.[f]?.[0] ?? '';
-    return v.slice(0, 10) < day && f !== 'start' ? html`<span class="overdue">${v}</span>` : html`<span>${v}</span>`;
-  };
-  render(html`<div class="agenda">${groups.map(([title, list, f]) => html`
-    <h2>${title}</h2>
-    <ul>${list.map((n) => html`<li><a href=${`#/page/${encodeURIComponent(n.pageTitle)}/${n.id}`}>${n.text.replace(LEAD, '').replace(/ ?\{[a-z]+::[^}]*\}/gi, '').split('\n')[0]}</a> ${label(n, f)}
-      <span class="agenda-page">${n.pageTitle}</span></li>`)}</ul>`)}</div>`, el);
+  // On today's journal, above the day's notes: what is late and what is in progress. Tasks dated today
+  // are in the day's own view of what is dated on it (client/layouts.js), so they are not shown twice.
+  notd.layouts.view({
+    id: 'agenda', on: 'day', place: 'before', order: 10,
+    when: ({ page, zoom }) => !zoom && page.title === days(0),
+    title: 'To do',
+    load: async ({ page }) => {
+      const day = page.title;
+      const q = (s) => notd.api.query(s).then((r) => r.nodes).catch(() => []);
+      const [due, scheduled, doing] = await Promise.all([
+        q(`task:open deadline<${day} sort:deadline limit:50`), q(`task:open scheduled<${day} sort:scheduled limit:50`), q('task:doing sort:start limit:50')]);
+      const seen = new Set();
+      const today = (n) => Object.values(n.fields ?? {}).flat().some((v) => String(v).startsWith(day));
+      const uniq = (list) => list.filter((n) => !today(n) && !seen.has(n.id) && seen.add(n.id));
+      return [{ value: 'Late', nodes: uniq([...due, ...scheduled]) }, { value: 'In progress', nodes: uniq(doing) }].filter((g) => g.nodes.length);
+    },
+    fold: 10,
+    empty: null,
+  });
 }

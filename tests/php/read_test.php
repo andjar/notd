@@ -114,3 +114,23 @@ test('journal days before a date, newest first, only days with text', function (
     eq([], Read::journalDaysBefore($pdo, '2026-10-30', 10));
     eq('bad_request', throws(fn() => Read::journalDaysBefore($pdo, 'yesterday', 10), HttpError::class)->codeName);
 });
+
+test('a day with notes dated on it is a journal day too, without a page of its own', function () {
+    $pdo = sample();
+    $id = Read::page($pdo, '2026-11-24')['page']['id'];
+    mk($pdo, ['op' => 'create', 'parent' => $id, 'text' => 'written on the day']);
+    $notes = PB;                                    // Trips
+    foreach (['Feed item {published:: 2026-11-22 08:15}', 'Report {deadline:: 2026-11-26}', 'Also {deadline:: 2026-11-24}',
+        'Old mail {date:: 2001-10-22 15:06}', 'Not a date {rating:: 2026}', 'Two {start:: 2026-11-21} {done:: 2026-11-23 10:00}'] as $text) {
+        mk($pdo, ['op' => 'create', 'parent' => $notes, 'text' => $text]);
+    }
+    eq(['2026-11-24', '2026-11-23', '2026-11-22', '2026-11-21', '2001-10-22'], Read::journalDaysBefore($pdo, '2026-11-25', 10));
+    eq(['2026-11-24', '2026-11-23'], Read::journalDaysBefore($pdo, '2026-11-25', 2));
+    eq(['2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-26'], Read::journalDays($pdo, '2026-11'));
+    eq(['2001-10-22'], Read::journalDays($pdo, '2001-10'));
+
+    $on = fn(string $q) => array_map(fn($n) => strtok($n['text'], ' '), Query::run($pdo, $q)['nodes']);
+    eq(['Also'], $on('on:2026-11-24 -page:2026-11-24'), 'notes dated that day, not the ones written on its page');
+    eq(['Also', 'Feed', 'Report', 'Two'], $on('on:2026-11 sort:text'), 'a month');
+    eq(['Old'], $on('on:2001'));
+});

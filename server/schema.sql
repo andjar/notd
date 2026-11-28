@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS fields (
 CREATE INDEX IF NOT EXISTS fields_node ON fields (node_id, key);
 CREATE INDEX IF NOT EXISTS fields_key_value ON fields (key, value_key);
 CREATE INDEX IF NOT EXISTS fields_key_num ON fields (key, num);
+CREATE INDEX IF NOT EXISTS fields_value ON fields (value);     -- on:2026-11-28, and the journal's dated days
 
 CREATE TABLE IF NOT EXISTS links (
   from_id TEXT NOT NULL REFERENCES nodes(id) ON DELETE CASCADE,

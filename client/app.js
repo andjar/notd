@@ -16,8 +16,7 @@ import { registerCoreCommands } from './core-commands.js';
 import { addSyntax } from './lib/markdown.js';
 import { pluginsPanel, safeModePanel } from './panels/plugins.js';
 import { JournalScreen } from './ui/journal.js';
-import { backlinksPanel } from './panels/backlinks.js';
-import { parentsPanel, childrenPanel } from './panels/namespace.js';
+import { parentsPanel } from './panels/namespace.js';
 import { forgetPages } from './ui/autocomplete.js';
 import { forgetCached } from './lib/cache.js';
 import { remote } from './lib/remote.js';
@@ -25,6 +24,10 @@ import { syncTemplates, PREFIX as TEMPLATES } from './ui/templates.js';
 import { notice } from './lib/notice.js';
 import { addFileHandler } from './ui/attach.js';
 import { favouritesPanel, recentPanel, calendarPanel, statusPanel, headerPanel } from './panels/sidebar.js';
+import { layouts } from './lib/layouts.js';
+import { registerCoreLayouts } from './layouts.js';
+import { showView } from './ui/view.js';
+import { renderText } from './ui/text.js';
 
 export const notd = {
   api,
@@ -45,6 +48,12 @@ export const notd = {
       on: (event, fn) => document.addEventListener('notd:' + event, (e) => fn(e.detail)),
       notice: (text, options) => notice(text, options),
       files: { register: (handler) => addFileHandler(handler) },
+      layouts: {
+        kind: (k) => layouts.kind({ ...k, id: `${name}.${k.id}` }),
+        view: (v) => layouts.view({ ...v, id: `${name}.${v.id}` }),
+        remove: (id) => layouts.remove(`${name}.${id}`),
+        show: (el, view, ctx = {}) => showView(el, view, { renderText, ...ctx }),
+      },
     });
   },
 };
@@ -89,8 +98,9 @@ async function start() {
   const status = await api.ping();
   if (!status.authenticated) await gate(status);
   setupFrame();
+  registerCoreLayouts();
   app.hidden = false;
-  for (const p of [searchPanel({ go }), headerPanel(), parentsPanel(), childrenPanel(), backlinksPanel(), favouritesPanel(), recentPanel(), calendarPanel(),
+  for (const p of [searchPanel({ go }), headerPanel(), parentsPanel(), favouritesPanel(), recentPanel(), calendarPanel(),
     statusPanel(), pluginsPanel(), safeModePanel()]) panels.register(p);
   document.addEventListener('notd:route', (e) => {
     forgetPages();
