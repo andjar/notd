@@ -1,7 +1,8 @@
 // The tasks plugin in the browser: draws the keyword as a checkbox and a word,
 // adds commands and an agenda on journal pages.
 
-import { LEAD, toggle, cycle, nextState, setKeyword, setField, keyword, stamp } from './lib/tasks.js';
+import { LEAD, toggle, cycle, nextState, setKeyword, keyword } from './lib/tasks.js';
+import { askDate } from '../../client/ui/datepicker.js';
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -32,9 +33,14 @@ export function activate(notd) {
   for (const k of ['TODO', 'DOING', 'WAITING', 'DONE', 'CANCELLED']) {
     notd.commands.register({ id: k.toLowerCase(), title: k, slash: true, slashOnly: true, run: (ctx) => { ctx.insert(''); change(ctx, (t) => setKeyword(t, k)); } });
   }
-  const today = () => stamp().slice(0, 10);
-  notd.commands.register({ id: 'scheduled', title: 'Scheduled for today', slash: true, slashOnly: true, run: (ctx) => { ctx.insert(''); change(ctx, (t) => setField(keyword(t) ? t : `TODO ${t}`, 'scheduled', today())); } });
-  notd.commands.register({ id: 'deadline', title: 'Deadline today', slash: true, slashOnly: true, run: (ctx) => { ctx.insert(''); change(ctx, (t) => setField(keyword(t) ? t : `TODO ${t}`, 'deadline', today())); } });
+  // A deadline or a scheduled day, from the date picker; a block that is not a task yet becomes one.
+  const dated = (key) => (ctx) => {
+    ctx.insert?.('');
+    return askDate(ctx, key, { also: (t) => (keyword(t) ? t : `TODO ${t}`) });
+  };
+  const isBlock = (ctx) => !!ctx.outline?.model.get(ctx.id);
+  notd.commands.register({ id: 'deadline', title: 'Deadline…', slash: true, menu: 'block', key: 'Alt+Shift+d', when: isBlock, run: dated('deadline') });
+  notd.commands.register({ id: 'scheduled', title: 'Scheduled…', slash: true, menu: 'block', when: isBlock, run: dated('scheduled') });
 
   // Ready-made task queries for the slash menu.
   const days = (n) => {                     // today + n days, by the local calendar

@@ -3,7 +3,8 @@
 // text (its task keyword, or a field), so it is undoable, synced and exported
 // like any other edit. No DOM; tested in Node.
 
-import { setKeyword, setField } from '../../tasks/lib/tasks.js';
+import { setKeyword } from '../../tasks/lib/tasks.js';
+import { setField } from '../../../client/lib/fields.js';
 
 export const STATES = ['TODO', 'DOING', 'WAITING', 'DONE', 'CANCELLED'];
 const SHOWN = ['TODO', 'DOING', 'WAITING', 'DONE'];

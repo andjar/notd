@@ -4,6 +4,7 @@
 // is tested in Node (tests/js/model.test.mjs). Ported from notd 3.
 
 import { keyBetween } from './keys.js';
+import { isArchived } from './fields.js';
 
 /** Sibling order: sort key, then id, exactly as the server orders them. */
 export function compareNodes(a, b) {
@@ -19,6 +20,7 @@ export function viewOf(text) {
 export class OutlineModel {
   constructor() {
     this.pageId = null;
+    this.openArchived = new Set();   // parents whose archived children are shown (archived ones are folded away)
     this.nodes = new Map();      // id -> { id, parent, sort, text, collapsed }
     this.byParent = new Map();   // parent id -> Set of child ids
   }
@@ -98,10 +100,16 @@ export class OutlineModel {
     return out;
   }
 
-  /** Blocks that can be seen: children of collapsed blocks, and of blocks that show them through a view, left out. */
+  /** Blocks that can be seen: children of collapsed blocks, of blocks that show them through a view, and archived ones, left out. */
   visible(parent = this.pageId) {
     const out = [];
-    const walk = (p) => { for (const c of this.children(p)) { out.push(c); if (!c.collapsed && viewOf(c.text) === null) walk(c.id); } };
+    const walk = (p) => {
+      for (const c of this.children(p)) {
+        if (isArchived(c.text) && !this.openArchived.has(p)) continue;
+        out.push(c);
+        if (!c.collapsed && viewOf(c.text) === null) walk(c.id);
+      }
+    };
     walk(parent);
     return out;
   }

@@ -23,4 +23,10 @@ export const remote = {
     await api.ops([{ op: 'edit', id, text }]);
     document.dispatchEvent(new CustomEvent('notd:changed-elsewhere', { detail: { ids: [id] } }));
   },
+  /** Several edits, [{ id, text }], sent together (in pieces of 1,000, the most one request takes). */
+  async editMany(list) {
+    const ops = list.filter((c) => nodes.has(c.id)).map((c) => { nodes.get(c.id).text = c.text; return { op: 'edit', id: c.id, text: c.text }; });
+    for (let i = 0; i < ops.length; i += 1000) await api.ops(ops.slice(i, i + 1000));
+    document.dispatchEvent(new CustomEvent('notd:changed-elsewhere', { detail: { ids: ops.map((o) => o.id) } }));
+  },
 };

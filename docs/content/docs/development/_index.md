@@ -196,6 +196,10 @@ client/
   lib/layouts.js      kinds of page and the views on them: the registry plugins add to
   ui/view.js          the one renderer for notes shown besides the tree: queries, {view:: …}, layout views
   ui/view-edit.js     editing a note in place where a view shows it
+  ui/datepicker.js    the date picker; askDate(ctx, key) sets a date field of a note with it
+  lib/fields.js       getField / setField: a field as text, {key:: value} (no DOM)
+  lib/dates.js        dates as typed ("fri", "+3", "12.12 14:00") and date arithmetic (no DOM)
+  lib/archive.js      archiving notes ({archived:: day}), with Undo in the bar
   lib/namespace.js    which titles sit directly under a title
   ui/drag.js      moving blocks by dragging their bullet (pointer events, so touch works too)
   ui/toolbar.js   the editing toolbar on phones; its buttons send the editor the same keys a keyboard would

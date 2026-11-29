@@ -82,6 +82,9 @@ final class Query
         }
         fail_if($joinNext, 400, 'bad_query', 'OR needs a filter after it.');
         fail_if(!$conds, 400, 'bad_query', 'A query needs at least one filter or word.');
+        if (stripos($q, 'archived') === false) {
+            $conds[] = [NOT_ARCHIVED, []];              // archived notes only when asked for: has:archived, archived>2026-01-01
+        }
         $order[] = 'n.updated DESC, n.id';
         return [
             'where' => implode(' AND ', array_map(fn($c) => $c[0], $conds)),

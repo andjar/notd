@@ -196,6 +196,7 @@ notd's own kinds of page and their views are in one file, `client/layouts.js`. T
 - **It does not move or copy anything.** A view only shows notes. Where a note is kept changes only when you move it in an outline. (An e-mail dropped onto a note in a view is a new note, kept under that one.)
 - **Structure is changed in the outline.** In a view you can edit a note's text, tick it and drop onto it. To indent, move, or add notes under it, open it: zoomed into a note, a page shows it as an outline.
 - **Tables are for reading.** A note's text can be edited in place in a list, not yet in a table.
+- **Archived notes are left out.** A note with `{archived:: …}`, and everything under it, is in no view unless the query asks for archived notes (`has:archived`); see [Archiving](../#archiving).
 - **Layouts are code, not notes.** A layout is a few lines of JavaScript in a plugin, kept in one place and easy to change. Switch the plugin off and its views are gone, while the notes stay as they were.
 
 Why notd keeps one tree and shows everything else: [decision 16](../../overview/decisions/#16-one-stored-tree-everything-else-is-how-notes-are-shown-2026-11-28).

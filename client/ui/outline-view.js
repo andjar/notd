@@ -9,8 +9,11 @@
 // A block with {view:: …} shows its children through that view (a query of
 // them, drawn by the view option) instead of as the tree; zoomed into, it shows
 // the tree again, to edit them. The tree is one way to show notes, not the only one.
+// Archived blocks ({archived:: …}) are folded away: each list of blocks ends with
+// "3 archived", which shows them, dimmed, where they are.
 
 import { viewOf } from '../lib/model.js';
+import { isArchived } from '../lib/fields.js';
 
 export const HEADING = /^(#{1,3}) /;
 
@@ -36,6 +39,7 @@ export class OutlineView {
     list.setAttribute('role', 'tree');
     const top = this.zoom ? [this.model.get(this.zoom)].filter(Boolean) : this.model.children(this.model.pageId);
     for (const n of top) list.append(this.#block(n));
+    if (!this.zoom) this.#archivedLine(list, this.model.pageId);
     this.root.replaceChildren(list);
     if (this.zoom) this.els.get(this.zoom)?.classList.add('zoomed');
   }
@@ -76,6 +80,7 @@ export class OutlineView {
     }
     if (m.has(change.id)) this.#refreshFold(m.get(change.id).parent);
     const parent = m.get(change.id)?.parent ?? change.oldParent;
+    for (const p of new Set([parent, change.oldParent])) if (p) this.#archivedLine(this.#container(p), p);
     if (change.kind === 'edit' || change.kind === 'delete' || change.kind === 'merge') this.#refreshView(parent);
   }
 
@@ -127,6 +132,7 @@ export class OutlineView {
     if (view === null) {
       delete el.dataset.view;
       kids.replaceChildren(...this.model.children(n.id).map((c) => this.#block(c)));
+      this.#archivedLine(kids, n.id);
       return;
     }
     el.dataset.view = view;
@@ -144,8 +150,38 @@ export class OutlineView {
     }, 100));
   }
 
+  /** The container a block's children are in (the outline itself for the page's), or null. */
+  #container(parent) {
+    if (parent === this.model.pageId) return this.zoom ? null : this.root.querySelector(':scope > .outline');
+    return this.els.get(parent)?.querySelector(':scope > .children') ?? null;
+  }
+
+  /** At the end of a list of blocks, "3 archived": a button that shows or folds away the archived ones among them. */
+  #archivedLine(container, parent) {
+    if (!container) return;
+    const count = this.model.children(parent).filter((c) => isArchived(c.text)).length;
+    let line = container.querySelector(':scope > .archived-line');
+    const open = this.model.openArchived.has(parent);
+    container.classList.toggle('show-archived', open);
+    if (!count) { line?.remove(); return; }
+    if (!line) {
+      line = document.createElement('button');
+      line.type = 'button';
+      line.className = 'archived-line';
+      line.addEventListener('click', () => {
+        const m = this.model;
+        m.openArchived.has(parent) ? m.openArchived.delete(parent) : m.openArchived.add(parent);
+        this.#archivedLine(container, parent);
+      });
+    }
+    line.textContent = open ? `Fold away ${count} archived` : `${count} archived`;
+    line.setAttribute('aria-expanded', String(open));
+    container.append(line);                     // always last
+  }
+
   #fillContent(el, n) {
     const row = el.firstElementChild;
+    el.classList.toggle('archived', isArchived(n.text));
     const h = n.text.match(HEADING);
     row.className = 'row' + (h ? ' h' + h[1].length : '');
     this.renderText(row.querySelector('.content'), n.text, n);
@@ -182,12 +218,10 @@ export class OutlineView {
     const el = this.els.get(id) ?? this.#block(n);
     if (this.zoom && !this.model.isInSubtree(this.zoom, id)) { el.remove(); return; } // moved out of view
     if (this.els.get(n.parent)?.dataset.view !== undefined) { el.remove(); this.#refreshView(n.parent); return; }
-    const container = id === this.zoom ? this.root.querySelector(':scope > .outline')
-      : n.parent === this.model.pageId ? (this.zoom ? null : this.root.querySelector(':scope > .outline'))
-      : this.els.get(n.parent)?.querySelector(':scope > .children');
+    const container = id === this.zoom ? this.root.querySelector(':scope > .outline') : this.#container(n.parent);
     if (!container) return;
     const next = this.model.nextSibling(id);
-    container.insertBefore(el, next ? this.els.get(next.id) ?? null : null);
+    container.insertBefore(el, (next && this.els.get(next.id)) ?? container.querySelector(':scope > .archived-line'));
   }
 }
 

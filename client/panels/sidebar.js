@@ -140,11 +140,16 @@ export function statusPanel() {
   document.addEventListener('notd:notice', (e) => {
     message = e.detail;
     clearTimeout(timer);
-    if (!message.sticky) timer = setTimeout(() => { message = null; if (host) draw(); }, message.error ? 8000 : 4000);
+    if (!message.sticky) timer = setTimeout(() => { message = null; if (host) draw(); }, message.error || message.action ? 8000 : 4000);
     if (host) draw();
   });
   function draw() {
-    if (message) { render(html`<span class=${message.error ? 'warn' : ''} title=${message.text} role=${message.error ? 'alert' : 'status'}>${message.text}</span>`, host); return; }
+    if (message) {
+      const act = message.action && ((m) => () => { clearTimeout(timer); message = null; draw(); m.action.run(); })(message);
+      render(html`<span class=${message.error ? 'warn' : ''} title=${message.text} role=${message.error ? 'alert' : 'status'}>${message.text}</span>${
+        act ? html` <button type="button" class="notice-action" @click=${act}>${message.action.label}</button>` : ''}`, host);
+      return;
+    }
     const text = state.offline ? `Offline · ${state.pending} change${state.pending === 1 ? '' : 's'} waiting`
       : state.pending ? 'Saving…' : 'Saved';
     render(html`<span class=${state.offline ? 'warn' : ''} role="status">${text}</span>`, host);

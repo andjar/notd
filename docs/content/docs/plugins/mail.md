@@ -51,4 +51,8 @@ notes: "|php /path/to/notd/plugins/mail/mail.php"
 
 The tool exits as mail servers expect: `0` when the message was added or was there already, `65` when the input is not an e-mail message, `75` when notd is busy (the server keeps the message and tries again later), and `1` for anything else. The mail server's user must be able to write to notd's data folder.
 
+## Archiving e-mails
+
+When you are done with an e-mail, archive it: point at it on the page "Mail" (or in any view) and click the archive box at the end of its row, or **Archive all** on a month's heading to archive the whole month. In an outline, **Archive** is in the block's menu. An archived e-mail stays where it is, with its attachments, but is no longer shown in views, queries or on its day; `{{query tag:mail has:archived}}` finds them, and search still does. See [Archiving](../../guide/#archiving).
+
 For a whole Outlook archive (`.pst`), see the [Outlook archive](../pst/) plugin.

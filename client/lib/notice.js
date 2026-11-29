@@ -4,7 +4,8 @@
 //
 //   notice('Uploading photo.jpg…', { sticky: true });
 //   notice('photo.heic was not attached: …', { error: true });
+//   notice('Archived 12 notes', { action: { label: 'Undo', run() { … } } });   a button beside it
 
-export function notice(text, { error = false, sticky = false } = {}) {
-  document.dispatchEvent(new CustomEvent('notd:notice', { detail: { text, error, sticky } }));
+export function notice(text, { error = false, sticky = false, action = null } = {}) {
+  document.dispatchEvent(new CustomEvent('notd:notice', { detail: { text, error, sticky, action } }));
 }
