@@ -197,6 +197,8 @@ client/
   ui/view.js          the one renderer for notes shown besides the tree: queries, {view:: …}, layout views
   ui/view-edit.js     editing a note in place where a view shows it
   ui/datepicker.js    the date picker; askDate(ctx, key) sets a date field of a note with it
+  ui/selection.js     several blocks selected and acted on together; blocks copied and pasted
+  lib/blocks-text.js  blocks as a Markdown outline and back, for the clipboard (no DOM)
   lib/fields.js       getField / setField: a field as text, {key:: value} (no DOM)
   lib/dates.js        dates as typed ("fri", "+3", "12.12 14:00") and date arithmetic (no DOM)
   lib/archive.js      archiving notes ({archived:: day}), with Undo in the bar

@@ -12,6 +12,7 @@ import { newId } from '../lib/keys.js';
 import { pageLink, isJournal } from '../lib/route.js';
 import { OutlineView } from './outline-view.js';
 import { Editor } from './editor.js';
+import { Selection, pasteBlocks, selectWithShift } from './selection.js';
 import { renderText, forgetNodes } from './text.js';
 import { Autocomplete } from './autocomplete.js';
 import { Drag } from './drag.js';
@@ -48,12 +49,14 @@ export class PageScreen {
     this.root = root;
     this.announce = announce;
     this.journal = journal;
-    this.outline = new Outline({ outbox, onChange: (c) => { this.view?.update(c); this.editor?.external(c); } });
+    this.outline = new Outline({ outbox, onChange: (c) => { this.view?.update(c); this.editor?.external(c); this.selection.mark(); } });
     this.view = null;
+    this.selection = new Selection(this);  // blocks selected to act on together
     this.page = null;
     this.title = null;
     live.add(this);
     acceptFiles(this);                      // files pasted into, or dropped onto, this page
+    root.addEventListener('paste', (e) => pasteBlocks(this, e));   // blocks, or a Markdown outline, as blocks
   }
 
   /** Stops using this screen (another page or the journal took its place). */
@@ -120,6 +123,9 @@ export class PageScreen {
     this.view = new OutlineView(host, this.outline, { link: (id) => pageLink(page.title, id), renderText, zoom, view });
     this.view.render();
     this.editor = new Editor(this.view, this.outline);
+    this.editor.selection = this.selection;
+    this.selection.clear();
+    selectWithShift(this);
     this.autocomplete?.close();
     this.autocomplete?.box.remove();
     this.autocomplete = new Autocomplete(this.editor);
