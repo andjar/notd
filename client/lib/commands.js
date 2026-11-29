@@ -24,7 +24,7 @@ export const commands = {
   run(id, extra = {}) {
     const cmd = registry.get(id);
     if (!cmd) { console.warn(`No command "${id}".`); return undefined; }
-    const ctx = { ...contextFor(extra.id), ...extra };
+    const ctx = { ...contextFor(extra.id, extra.element), ...extra };
     if (cmd.when && cmd.when(ctx) === false) return undefined;
     try {
       return cmd.run(ctx);
@@ -61,7 +61,7 @@ export function matches(e, spec) {
   if (want.has('mod') !== mod) return false;
   if (want.has('alt') !== e.altKey || want.has('shift') !== e.shiftKey) return false;
   if (!want.has('mod') && (MAC ? e.ctrlKey : e.metaKey) && !want.has('ctrl') && !want.has('meta')) return false;
-  return e.key.toLowerCase() === key.toLowerCase() || e.code === key;
+  return e.key.toLowerCase() === key.toLowerCase() || e.code === key || (/^[a-z]$/i.test(key) && e.code === `Key${key.toUpperCase()}`);   // Alt+letter on a Mac types a letter
 }
 
 /** How a key looks in menus: "Ctrl+K" or "⌘K". */
@@ -83,12 +83,14 @@ export function installKeys() {
       }
     }
   });
-  // One listener for every clickable thing that names a command.
-  document.addEventListener('click', (e) => {
-    const el = e.target.closest('[data-command]');
-    if (!el) return;
+  // One listener for every clickable thing that names a command (Enter or Space on one that is not a button).
+  const run = (e, el) => {
     e.preventDefault();
     e.stopPropagation();
     commands.run(el.dataset.command, { id: el.closest('[data-node], .block')?.dataset.node ?? el.closest('.block')?.dataset.id ?? el.dataset.id ?? null, element: el });
+  };
+  document.addEventListener('click', (e) => { const el = e.target.closest('[data-command]'); if (el) run(e, el); }, true);
+  document.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-command]:not(button, input)')) run(e, e.target);
   }, true);
 }

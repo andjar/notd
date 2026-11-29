@@ -95,7 +95,7 @@ final class Read
         $t = implode(',', array_fill(0, count($targets), '?'));
         $k = implode(',', array_fill(0, count($kinds), '?'));
         $st = $pdo->prepare("SELECT DISTINCT n.*, p.title AS page_title FROM links l JOIN nodes n ON n.id = l.from_id
-            JOIN nodes p ON p.id = n.page_id WHERE l.target IN ($t) AND l.kind IN ($k) AND n.page_id <> ?
+            JOIN nodes p ON p.id = n.page_id WHERE l.target IN ($t) AND l.kind IN ($k) AND n.page_id <> ? AND " . NOT_ARCHIVED . "
             ORDER BY p.title_key, n.page_id, n.created, n.id");
         $st->execute([...$targets, ...$kinds, $node['page']]);
         $groups = [];
@@ -143,7 +143,8 @@ final class Read
             AND EXISTS (SELECT 1 FROM nodes b WHERE b.page_id = p.id AND b.kind = 'block' AND trim(b.text) <> '') ORDER BY p.title_key " . ($desc ? 'DESC' : 'ASC') . " LIMIT $limit");
         $st->execute([$from, $to]);
         $days = $st->fetchAll(PDO::FETCH_COLUMN);
-        $next = $pdo->prepare('SELECT ' . ($desc ? 'max' : 'min') . "(value) FROM fields WHERE value >= ? AND value < ? AND value GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*'");
+        $next = $pdo->prepare('SELECT ' . ($desc ? 'max' : 'min') . "(value) FROM fields f WHERE value >= ? AND value < ? AND value GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*'
+            AND NOT EXISTS (SELECT 1 FROM fields a WHERE a.node_id = f.node_id AND a.key = 'archived')");
         for ($i = 0; $i < $limit && $from < $to && $next->execute([$from, $to]) && ($v = $next->fetchColumn()); $i++) {
             $days[] = $day = substr((string) $v, 0, 10);
             $desc ? $to = $day : $from = "$day~";

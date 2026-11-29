@@ -13,6 +13,7 @@
 // ui/text.js fills once the text is on the page (see widgets below).
 
 import { Marked } from '../vendor/marked/marked.esm.js';
+import { DATE_VALUE } from './fields.js';
 
 const UUID = '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}';
 export const HEADING = /^(#{1,3}) /;
@@ -82,7 +83,11 @@ export const syntax = [
       const m = src.match(/^\{([A-Za-z0-9_.-]+)::([^}\n]*)\}/);
       if (m) return { type: 'field', raw: m[0], key: m[1], tokens: this.lexer.inlineTokens(m[2].trim()) };
     },
-    renderer(t) { return `<span class="field" data-key="${esc(t.key.toLowerCase())}"><span class="field-key">${esc(t.key)}</span> ${this.parser.parseInline(t.tokens)}</span>`; },
+    renderer(t) {
+      const value = t.raw.slice(t.raw.indexOf('::') + 2, -1).trim();
+      const date = DATE_VALUE.test(value) ? ` data-command="field.date" data-value="${esc(value)}" title="Change the date" tabindex="0"` : '';   // a click opens the date picker
+      return `<span class="field${date ? ' field-date' : ''}" data-key="${esc(t.key.toLowerCase())}"${date}><span class="field-key">${esc(t.key)}</span> ${this.parser.parseInline(t.tokens)}</span>`;
+    },
   },
 ];
 

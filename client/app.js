@@ -127,10 +127,11 @@ async function start() {
   notd.feed.start();
   notd.toolbar = new Toolbar();
   notd.commands = commands;
-  commands.setContext((id) => {
+  commands.setContext((id, element) => {
     const screens = liveScreens();
     const own = id ? screens.find((x) => x.outline.model.has(id)) : screens.find((x) => x.editor?.editing);
-    if (id && !own && remote.model.has(id)) return { id, outline: remote, editor: null, page: null };   // in a query's results
+    const inView = !!element?.closest?.('.view [data-node]');   // a note in a view: changed on the server, so the view shows it at once
+    if (id && (inView || !own) && remote.model.has(id)) return { id, outline: remote, editor: null, page: null };   // in a query's results
     const s = own ?? screens.find((x) => x.announce) ?? screens[0];
     return { id: id ?? s?.editor?.editing ?? null, outline: s?.outline, editor: s?.editor, page: s?.page };
   });

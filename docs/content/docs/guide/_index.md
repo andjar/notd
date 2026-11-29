@@ -48,6 +48,8 @@ Click a block's text to edit it; you then see and edit its raw text (a heading s
 | ↑ / ↓ on the first / last line | Moves to the block above / below. |
 | Alt+Shift+↑ / ↓ | Moves the block, with its children, up or down. |
 | Ctrl+↑ / ↓ (Cmd on a Mac) | Folds / unfolds the block's children. The triangle left of the bullet does the same. |
+| Alt+Shift+A | Archives the block, or takes it out of the archive (see *Archiving* below). |
+| Alt+Shift+D | Sets the block's deadline with the date picker (the tasks plugin; see *Dates* below). |
 | Escape | Stops editing. |
 | Ctrl+Z / Ctrl+Shift+Z (Cmd on a Mac) | Undoes / redoes the last action: a split, an indent, a move, a join. Text you typed in the block you are editing is undone first. |
 
@@ -61,7 +63,7 @@ Text is Markdown: `**bold**`, `*italic*`, `` `code` ``, `[a link](https://…)`,
 | `#tag`, `#[[two words]]` | A tag: a link that says what the block is about. |
 | `((block id))` | The text of another block, linked to it. |
 | `{{embed ((block id))}}`, `{{embed [[Page]]}}` | A block with its children, or a whole page, shown in place. |
-| `{rating:: 5}` | A field, shown as a small label; fields can be queried. |
+| `{rating:: 5}` | A field, shown as a small label; fields can be queried. A date (`{deadline:: 2026-12-04}`, or with a time, `2026-12-04 14:00`) can be clicked to change it with the date picker. |
 | `{{query tag:book rating>=4}}` | The notes a query finds, listed in place and kept up to date (see *Queries* below). |
 | `![name](file:id)` | A stored image (or `[name](file:id)` for a link to a file). You rarely type these: see *Files and images* below. |
 
@@ -69,7 +71,7 @@ Text is Markdown: `**bold**`, `*italic*`, `` `code` ``, `[a link](https://…)`,
 
 - **Ctrl+K** (Cmd+K on a Mac) opens the command palette: type a few letters of what you want, Enter runs it. Every command, including those plugins add, is there, with its key if it has one.
 - **/** in a block opens the slash menu: headings, today's date, a link, a code block, and whatever plugins add. Keep typing to narrow it, Enter or Tab picks.
-- **Right-click a bullet** (or long-press it on a phone) for the block's menu: copy a reference to it, zoom in, fold or unfold everything under it, attach a file, delete it.
+- **Right-click a bullet** (or long-press it on a phone) for the block's menu: copy a reference to it, zoom in, fold or unfold everything under it, set a date or a deadline, attach a file, archive it, delete it.
 - **Ctrl+/** goes to search.
 
 ## Queries
@@ -110,6 +112,26 @@ More examples, such as a project's correspondence by sender and a reading log by
 
 Times and days are read on the server's clock. If notd runs somewhere set to another time zone than yours, set `timezone` in `config.local.php`, such as `'timezone' => 'Europe/Oslo'`.
 
+## Dates
+
+A field whose value is a date, such as `{deadline:: 2026-12-04}` or `{date:: 2026-12-04 14:00}`, puts the note on that day in the journal. You rarely need to type one:
+
+- **Click a date**, wherever it is shown (in the outline, in a query, on a journal day), and the date picker opens under it.
+- **/date** in a block, or **Date…** in its menu, sets `{date:: …}`; **/deadline** and **/scheduled** (or **Deadline…** and **Scheduled…** in the menu, or **Alt+Shift+D** for a deadline) set those, and make the block a task.
+
+In the picker, type a date and press Enter: `today`, `tomorrow`, `fri` (the coming Friday), `next fri`, `+3` (in three days), `+2w`, `12.12` or `12/12` (day first), `12 dec`, `2026-12-12`, each with a time if you like: `fri 14:00`. Or click **Today**, **Tomorrow** or **Next week**, or go to a day with the arrow keys (Page Up and Page Down change the month) and press Enter. **No date** takes the field away; Escape, or a click elsewhere, changes nothing. A time already on the date is kept when you pick another day.
+
+## Archiving
+
+Archive what you are done with but want to keep: an old e-mail, a finished project's notes. **Archive** in a block's menu (or **Alt+Shift+A** while editing it) adds `{archived:: 2026-11-29}`, the day you archived it, and the block, with everything under it, is no longer shown:
+
+- **In its outline** it is folded away behind a quiet line at the end of the list it is in, “3 archived”. Click it to see the archived blocks, dimmed, where they are; click again to fold them away.
+- **Everywhere else** it is left out: journal days, linked references, `{view:: …}`, queries, the pages of e-mails. A query sees archived notes when it mentions them: `{{query has:archived sort:-archived}}` lists everything archived, newest first.
+- **In a view**, point at a note and click the box at the end of its row to archive it, or **Archive all** on a heading to archive a whole group at once, such as a month of e-mail.
+- **Search** still finds archived notes.
+
+The bar says what was archived, with **Undo**. **Unarchive** in the block's menu (or Alt+Shift+A again) brings it back. Archiving is only a field in the text, so it is kept in the Markdown export and the history, and nothing is moved or copied.
+
 ## Templates
 
 A template is a page whose title starts with `notd/templates/`, such as `notd/templates/Meeting`: its blocks are what the template puts in. Every template is in the slash menu: type **/template** and a few letters of its name. In an empty block, the template's first block takes its place, children and all, and the rest follow; in a block with text, the whole template goes in after it. One **Ctrl+Z** takes it all back.
@@ -140,7 +162,7 @@ A block that starts with `TODO`, `DOING`, `WAITING`, `DONE` or `CANCELLED` is a 
 - The **checkbox** ticks it: an open task becomes `DONE` and gets `{done:: …}` with the date and time; ticking a done task makes it `TODO` again.
 - The **word** after the checkbox steps through `TODO` → `DOING` → `WAITING`. The first time a task becomes `DOING` it gets `{start:: …}`.
 - **Ctrl+Enter** (Cmd+Enter) in a block makes it a task, ticks it, and makes it a plain block again.
-- In the slash menu: `/todo`, `/doing`, `/waiting`, `/done`, `/cancelled`, and `/scheduled` or `/deadline`, which add `{scheduled:: today}` or `{deadline:: today}`; change the date as you like.
+- In the slash menu: `/todo`, `/doing`, `/waiting`, `/done`, `/cancelled`, and `/scheduled` or `/deadline`, which open the date picker (see *Dates*); **Alt+Shift+D** sets a deadline too. The block becomes a task if it is not one.
 - On **today's journal**, **To do** above the page lists open tasks scheduled or due before today, and what is in progress. A task scheduled or due on a day is in that day's dated notes (see What a page shows).
 - In queries: `task:open`, `task:todo`, `task:doing`, `task:waiting`, `task:done`, `task:cancelled`, `task:any`, together with any other filter, for example `{{query task:open deadline<=2026-12-01}}`.
 

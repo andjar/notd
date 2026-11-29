@@ -10,9 +10,14 @@
 //   {{embed ((id))}}      an embedded block; {{embed [[Page]]}} an embedded page
 //   ![name](file:id)      a stored file, shown or linked (also [name](file:id))
 //
-// Nothing inside `code` or ``` fenced code ``` counts.
+// Nothing inside `code` or ``` fenced code ``` counts. A block under an archived
+// one ({archived:: 2026-11-29}) gets its archived field too, so queries, linked
+// references and journal days can leave the whole branch out.
 
 declare(strict_types=1);
+
+/** SQL: the node n is not archived (with a block above it, or itself). */
+const NOT_ARCHIVED = "NOT EXISTS (SELECT 1 FROM fields a WHERE a.node_id = n.id AND a.key = 'archived')";
 
 const LIST_FIELDS = ['tags', 'alias'];
 const UUID_RE = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
@@ -98,16 +103,14 @@ final class Indexer
     /** Rebuilds the index rows of one node from its text (and a page's title is not indexed here). */
     public static function node(PDO $pdo, string $id): void
     {
+        $was = self::archived($pdo, $id);
         $pdo->prepare('DELETE FROM fields WHERE node_id = ?')->execute([$id]);
         $pdo->prepare('DELETE FROM links WHERE from_id = ?')->execute([$id]);
-        $st = $pdo->prepare('SELECT text FROM nodes WHERE id = ?');
+        $st = $pdo->prepare('SELECT text, parent_id FROM nodes WHERE id = ?');
         $st->execute([$id]);
-        $text = $st->fetchColumn();
-        if (!is_string($text) || $text === '') {
-            return;
-        }
-        $parsed = parse_text($text);
-        foreach (self::$extra as $name => $fn) {
+        [$text, $parent] = $st->fetch(PDO::FETCH_NUM) ?: ['', null];
+        $parsed = $text === '' ? ['fields' => [], 'links' => []] : parse_text($text);
+        foreach ($text === '' ? [] : self::$extra as $name => $fn) {
             try {
                 foreach ($fn($text) as [$key, $value]) {
                     $parsed['fields'][] = [strtolower((string) $key), (string) $value];
@@ -116,6 +119,10 @@ final class Indexer
                 error_log("notd: indexer $name: " . $e->getMessage());
             }
         }
+        $own = array_values(array_filter($parsed['fields'], fn($f) => $f[0] === 'archived'))[0][1] ?? null;
+        if ($own === null && $parent !== null && ($above = self::archived($pdo, $parent)) !== null) {
+            $parsed['fields'][] = ['archived', $above];         // archived with the block above it
+        }
         $field = $pdo->prepare('INSERT INTO fields (node_id, key, value, value_key, num) VALUES (?, ?, ?, ?, ?)');
         foreach ($parsed['fields'] as [$key, $value]) {
             $field->execute([$id, $key, $value, title_key($value), is_numeric($value) ? (float) $value : null]);
@@ -123,6 +130,29 @@ final class Indexer
         $link = $pdo->prepare('INSERT INTO links (from_id, kind, target) VALUES (?, ?, ?)');
         foreach ($parsed['links'] as [$kind, $target]) {
             $link->execute([$id, $kind, $target]);
+        }
+        if (($now = $own ?? $above ?? null) !== $was) {
+            self::inherit($pdo, $id, $now);
+        }
+    }
+
+    /** A node's archived field ({archived:: day}, its own or a block's above it), or null. */
+    private static function archived(PDO $pdo, string $id): ?string
+    {
+        $st = $pdo->prepare("SELECT value FROM fields WHERE node_id = ? AND key = 'archived'");
+        $st->execute([$id]);
+        return ($v = $st->fetchColumn()) === false ? null : (string) $v;
+    }
+
+    /** Gives every block under $id that is not archived itself the archived field $value (null: takes it away). */
+    private static function inherit(PDO $pdo, string $id, ?string $value): void
+    {
+        $under = "WITH RECURSIVE t(id) AS (SELECT id FROM nodes WHERE parent_id = :id AND text NOT LIKE '%{archived::%'
+            UNION ALL SELECT n.id FROM nodes n JOIN t ON n.parent_id = t.id WHERE n.text NOT LIKE '%{archived::%')";
+        $pdo->prepare("$under DELETE FROM fields WHERE key = 'archived' AND node_id IN (SELECT id FROM t)")->execute(['id' => $id]);
+        if ($value !== null) {
+            $pdo->prepare("$under INSERT INTO fields (node_id, key, value, value_key) SELECT id, 'archived', :v, :k FROM t")
+                ->execute(['id' => $id, 'v' => $value, 'k' => title_key($value)]);
         }
     }
 
@@ -141,10 +171,10 @@ final class Indexer
         });
     }
 
-    /** The Ops listener: index after a create or an edit. */
+    /** The Ops listener: index after a create, an edit or a move (which can archive a block, with the one it went under). */
     public static function onChange(PDO $pdo, string $op, string $id): void
     {
-        if ($op === 'create' || $op === 'edit') {
+        if ($op === 'create' || $op === 'edit' || $op === 'move') {
             self::node($pdo, $id);
         }
     }

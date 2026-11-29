@@ -70,11 +70,18 @@ export function activate(notd) {
 | `syntax.register({ name, pattern, at, render(match) })` | Draws text that matches `pattern`. With `at: 'start'` it must open the block (a task's `TODO `) and is drawn in front of the rest; otherwise it may appear anywhere, but never inside code. `render` returns HTML, which is sanitised like everything else; give interactive parts a `data-command` so a click runs a command for that block. The text itself is never changed by drawing. |
 | `go(title, block)` | Opens a page. |
 | `on(event, fn)` | Listens for `route`, `page`, `saving` and `renamed`. |
-| `notice(text, { error, sticky })` | Shows a short message in the bar above the page for a few seconds (an error a little longer, a sticky one until the next message). |
+| `notice(text, { error, sticky, action })` | Shows a short message in the bar above the page for a few seconds (an error a little longer, a sticky one until the next message). With `action: { label, run }` a button beside it runs `run` (archiving uses this for **Undo**). |
 | `files.register({ accept(file), handle(file, { block, page }) })` | Takes files of a kind of its own when they are pasted, dropped or picked, instead of having them stored: `block` is the id of the note the file went into or was dropped onto (a block, or a note in a view; null when it was dropped onto the page), `page` the page (`{ id, title }`), and `handle` returns the text to put in the block, or `''`. With `acceptText(text)` and `handleText(text, { block, page })` it takes pasted text of its kind too, instead of having it typed in. The mail plugin takes `.eml` and `.msg` files, and pasted raw messages, this way, and adds each as a note under `block` (or at the end of `page`). |
 | `layouts.kind({ id, match(page, ctx) })` | Adds a kind of page (registered as `<plugin>.<id>`), for views to be shown on. See [Layouts](#layouts-what-pages-show). |
 | `layouts.view({ id, on, place, order, when, ... })` | Adds a view on a kind of page; `layouts.remove(id)` takes it away. |
 | `layouts.show(el, view)` | Draws a view anywhere (a panel, a widget) with the same renderer, kept up to date. |
+
+Beyond `notd`, a plugin can import a few of the core's own modules by relative path, as the bundled plugins do:
+
+- `client/lib/fields.js`: `getField(text, key)` and `setField(text, key, value)` (null takes the field away), so every change to a field is a change to the text.
+- `client/ui/datepicker.js`: `askDate(ctx, key, { title, also })` opens the date picker for the field `key` of the note `ctx.id` and writes the answer into it (`also(text)` changes the text too when a date is picked); `pickDate(anchor, { value, title })` only asks. The tasks plugin's **Deadline…** is `askDate(ctx, 'deadline', { also: makeTask })`.
+- `client/lib/archive.js`: `archiveNotes(ids, on)` archives notes shown in views, or takes them out of the archive, with **Undo** in the bar.
+- `client/lib/remote.js`: `remote.edit(id, text)` and `remote.editMany([{ id, text }])` change notes shown in views straight on the server.
 
 
 

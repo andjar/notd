@@ -9,7 +9,7 @@ import { mountQuery } from './query.js';
 widgets.set('query', mountQuery);
 
 const PURIFY = {
-  ADD_ATTR: ['target', 'data-page', 'data-ref', 'data-key', 'data-embed-block', 'data-embed-page', 'loading', 'data-command', 'data-widget', 'data-match'],
+  ADD_ATTR: ['target', 'data-page', 'data-ref', 'data-key', 'data-embed-block', 'data-embed-page', 'loading', 'data-command', 'data-widget', 'data-match', 'data-value'],
   FORBID_TAGS: ['style', 'form', 'textarea', 'select'],
   ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|tel:|#|api\/v1\/file\?id=|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
 };

@@ -29,12 +29,14 @@
 // Views run again when notes change, a moment later and once for a batch, and
 // only when they are on screen or near it: one far down a long journal runs when
 // it is scrolled to. The notes shown are the notes themselves: a click on one's
-// text edits it in place (ui/view-edit.js).
+// text edits it in place (ui/view-edit.js), and its archive button, or "Archive
+// all" on a heading, archives it (lib/archive.js): archived notes are left out.
 
 import { api } from '../lib/api.js';
 import { remote } from '../lib/remote.js';
 import { pageLink, dayLabel } from '../lib/route.js';
 import { editableNotes } from './view-edit.js';
+import { archiveNotes } from '../lib/archive.js';
 
 const live = new Set();
 let again = 0;
@@ -160,11 +162,16 @@ function pager(host, size, count, more) {
 
 /** A group: a heading (a link with href) and its notes; folded (a <details>) when it has more than `fold`. */
 function section(label, nodes, show, fold, tag, href) {
+  const notes = nodes.filter((n) => n.kind !== 'page');
+  const all = notes.length > 1 && el('button', {
+    type: 'button', className: 'view-archive-all', textContent: `Archive all ${notes.length}`,
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); archiveNotes(notes.map((n) => n.id), true); },
+  });
   const h = el(tag, {}, href ? el('a', { href, textContent: label }) : label);
   if (fold !== undefined && nodes.length > fold) {
-    return el('details', { className: 'view-group' }, el('summary', {}, h, el('span', { className: 'view-count', textContent: String(nodes.length) })), show(nodes));
+    return el('details', { className: 'view-group' }, el('summary', {}, h, el('span', { className: 'view-count', textContent: String(nodes.length) }), all), show(nodes));
   }
-  return el('section', {}, h, show(nodes));
+  return el('section', {}, all, h, show(nodes));          // the button floats on the heading's line, outside the heading
 }
 
 function showWith(fn, nodes, ctx) {
@@ -179,6 +186,14 @@ function heading(value, by) {
   if (by === 'day') return dayLabel(value);
   if (by === 'month' && /^\d{4}-\d{2}$/.test(value)) return new Date(`${value}-01T00:00`).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
   return value;
+}
+
+/** A note's archive button (block.archive in core-commands.js), shown when the row is pointed at or focused. */
+function archiveButton() {
+  const b = el('button', { type: 'button', className: 'query-archive', title: 'Archive', ariaLabel: 'Archive' });
+  b.dataset.command = 'block.archive';
+  b.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 4.5h14v3H3zM4.5 7.5v8h11v-8M8 10.5h4"/></svg>';
+  return b;
 }
 
 const whereLink = (n) => n.kind === 'page' ? pageLink(n.title) : pageLink(n.pageTitle ?? '', n.id);
@@ -201,6 +216,7 @@ function items(nodes, ctx, where, field) {
     if (!where) li.append(el('a', { className: 'query-open', href: whereLink(n), ariaLabel: 'Open this note' }));
     li.append(text);
     if (where) li.append(el('a', { className: 'query-where', href: whereLink(n), textContent: dayLabel(n.pageTitle ?? '') }));
+    li.append(archiveButton());
     return li;
   }));
 }

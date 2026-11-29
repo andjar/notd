@@ -40,6 +40,8 @@ The words `sort`, `limit`, `group`, `view` and `columns` are therefore not usabl
 
 ## Results
 
+**Archived notes are left out** unless the query mentions `archived`: a note with `{archived:: …}`, and every block under it (the index gives those blocks the same field), is only found by queries such as `has:archived`, `archived>=2026-01-01` or `tag:mail OR has:archived`. Linked references and the journal's dated days leave them out too.
+
 Without `group:`, the result is `{"nodes": [...], "options": {...}, "more": false}`; `more` says whether there are more results past the limit (the next ones are at `offset:`). Each node has the usual keys plus `pageTitle` and `fields`, an object of every field on it: `{"rating": ["4"]}`. With `group:`, it is `{"groups": [{"value": "movie", "nodes": [...]}, ...]}`, groups in order of their value and nodes without the field last (with `"value": null`).
 
 A query that cannot be understood is refused with `400` and the code `bad_query`, with a message that says why.
