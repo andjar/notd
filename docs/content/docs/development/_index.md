@@ -214,7 +214,7 @@ There is no import map ([decision 14](../overview/decisions/)). Every module, co
 
 ### The outline's geometry
 
-Every block is a row of three boxes: the fold toggle, the bullet and the text. The toggle and bullet boxes are exactly as tall as the first line of the text (taller for a `#`, `##` or `###` heading), so the bullet sits on the middle of the first line whatever the text is; this fixes the notd 3 bullets that sat low beside headings. A child is indented one toggle width, so its bullet sits under its parent's text, and the guide line runs down the middle of the parent's bullet. `tests/browser/geometry_test.py` measures all of this at 375, 768, 1100 and 1440 px wide, and checks that a page of 3,000 blocks is drawn in under 0.8 s.
+Every block is a row of three boxes: the fold toggle, the bullet and the text. The toggle and bullet boxes are exactly as tall as the first line of the text (taller for a `#`, `##` or `###` heading), so the bullet sits on the middle of the first line whatever the text is; this fixes the notd 3 bullets that sat low beside headings. A child is indented one toggle width, so its bullet sits under its parent's text, and the guide line runs down the middle of the parent's bullet. `tests/browser/geometry_test.py` measures all of this at 375, 768, 1100 and 1440 px wide, and checks that a page of 2,000 blocks (the most a page loads whole) is drawn in under 0.8 s, and that one of 3,000 is shown as a view of its top-level notes in under 0.8 s.
 
 ### Drawing text
 
@@ -238,5 +238,7 @@ python3 tests/browser/frame_test.py
 ```
 
 Test pages are normally opened with Playwright's `bypass_csp`, because its string predicates need `eval`. `frame_test.py` also runs the app under its real policy (`open_page(..., csp=True)`, waiting with selectors only), once from this checkout and once from a copy with Windows (CRLF) line endings, and requires no console error, so a refused script shows up there; a conformance test checks the policy itself. `support.py` provides `Server` (with `ops()` to set up notes through the API, `log()` for what the server printed, and `root` to serve another copy of notd), `browser()`, `open_page()` (which collects console errors so a test can require none) and the `@test` runner.
+
+`guide_views_test.py` turns the code on the guide's page [Views and layouts](../guide/views/) into a plugin and checks that every example there does what the page says, so the page cannot quietly go stale. A change to how views or layouts work that breaks it means the page needs changing too.
 
 `Server` runs one PHP process, deliberately: PHP's multi-worker mode (`PHP_CLI_SERVER_WORKERS`) is experimental and drops requests when a page load asks for many modules at once. Its output goes to a log file, never to a pipe that nobody reads: once a pipe is full, PHP stops in the middle of a request and the test hangs.
