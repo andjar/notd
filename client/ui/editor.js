@@ -3,10 +3,10 @@
 // the text again. Keys follow other outliners:
 //
 //   Enter            split the block at the caret       Shift+Enter  a new line in the block
-//   Tab / Shift+Tab  indent / outdent                   Escape       stop editing
+//   Tab / Shift+Tab  indent / outdent                   Escape       stop editing, the block left selected
 //   Backspace at the start: join with the block above (an empty block is removed)
 //   Delete at the end: join the block below onto this one
-//   Up / Down on the first / last line: the block above / below
+//   Up / Down on the first / last line: the block above / below; with Shift, select both (ui/selection.js)
 //   Alt+Shift+Up / Down: move the block                 Ctrl+Up / Down: fold / unfold
 //   Ctrl+Z / Ctrl+Shift+Z (Cmd on a Mac): undo / redo; text typed in the block is undone by the browser first
 
@@ -141,7 +141,12 @@ export class Editor {
         if (e.shiftKey ? o.outdent(id) : o.indent(id)) this.#refocus(id, caret);
       });
     }
-    if (e.key === 'Escape') return go(() => { this.finish(); content.blur(); });
+    if (e.key === 'Escape') return go(() => { this.finish(); content.blur(); this.selection?.select(id); });   // left selected (ui/selection.js)
+    if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.shiftKey && !mod && !e.altKey && this.selection
+      && (e.key === 'ArrowUp' ? onFirstLine(content) : onLastLine(content)) && !hasSelection()) {
+      const other = this.#neighbour(id, e.key === 'ArrowUp' ? -1 : 1);
+      if (other) return go(() => { this.finish(); this.selection.select(id, other); });
+    }
     if (e.key === 'Backspace' && caret === 0 && !hasSelection()) {
       return go(() => {
         o.edit(id, text);

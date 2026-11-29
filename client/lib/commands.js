@@ -5,8 +5,10 @@
 //   commands.register({ id: 'tasks.toggle', title: 'Toggle task', key: 'Mod+Enter',
 //                       slash: true, menu: 'block', run(ctx) { ... } });
 //
-// ctx: { id (the block, if any), outline, editor, page, element, insert(text) }.
+// ctx: { id (the block, if any), outline, editor, page, element, insert(text) }; with blocks
+// selected (ui/selection.js), also ids (all of them) and tops (those not under another one).
 // key: "Mod+K" (Ctrl, or Cmd on a Mac), "Alt+Shift+T", "Escape", ...
+// each: true runs the command once for every selected block, as one undo step.
 
 const registry = new Map();
 let contextFor = () => ({});
@@ -27,6 +29,7 @@ export const commands = {
     const ctx = { ...contextFor(extra.id, extra.element), ...extra };
     if (cmd.when && cmd.when(ctx) === false) return undefined;
     try {
+      if (cmd.each && ctx.ids?.length > 1) return ctx.ids.forEach((one) => cmd.run({ ...ctx, id: one }));   // each selected block, one undo step
       return cmd.run(ctx);
     } catch (e) {
       console.error(`command ${id}:`, e);

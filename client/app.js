@@ -28,6 +28,7 @@ import { layouts } from './lib/layouts.js';
 import { registerCoreLayouts } from './layouts.js';
 import { showView } from './ui/view.js';
 import { renderText } from './ui/text.js';
+import { activeSelection } from './ui/selection.js';
 
 export const notd = {
   api,
@@ -128,6 +129,11 @@ async function start() {
   notd.toolbar = new Toolbar();
   notd.commands = commands;
   commands.setContext((id, element) => {
+    const sel = activeSelection();
+    if (sel && (!id || sel.ids.includes(id)) && !element?.closest?.('.view')) {   // the blocks selected
+      const s = sel.screen;
+      return { id: id ?? sel.ids[0], ids: sel.ids, tops: sel.tops(), outline: s.outline, editor: s.editor, page: s.page };
+    }
     const screens = liveScreens();
     const own = id ? screens.find((x) => x.outline.model.has(id)) : screens.find((x) => x.editor?.editing);
     const inView = !!element?.closest?.('.view [data-node]');   // a note in a view: changed on the server, so the view shows it at once

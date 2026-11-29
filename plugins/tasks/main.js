@@ -27,9 +27,9 @@ export function activate(notd) {
     else ctx.outline.edit(ctx.id, text, { undoable: true });
   };
 
-  notd.commands.register({ id: 'toggle', title: 'Tick or untick the task', menu: 'block', run: (ctx) => change(ctx, (t) => toggle(t)) });
+  notd.commands.register({ id: 'toggle', title: 'Tick or untick the task', menu: 'block', each: true, run: (ctx) => change(ctx, (t) => toggle(t)) });
   notd.commands.register({ id: 'next', title: 'Next task state (TODO, DOING, WAITING)', run: (ctx) => change(ctx, (t) => nextState(t)) });
-  notd.commands.register({ id: 'cycle', title: 'Make a task, tick it, or make it a block again', key: 'Mod+Enter', when: (ctx) => !!ctx.id, run: (ctx) => change(ctx, (t) => cycle(t)) });
+  notd.commands.register({ id: 'cycle', title: 'Make a task, tick it, or make it a block again', key: 'Mod+Enter', each: true, when: (ctx) => !!ctx.id, run: (ctx) => change(ctx, (t) => cycle(t)) });
   for (const k of ['TODO', 'DOING', 'WAITING', 'DONE', 'CANCELLED']) {
     notd.commands.register({ id: k.toLowerCase(), title: k, slash: true, slashOnly: true, run: (ctx) => { ctx.insert(''); change(ctx, (t) => setKeyword(t, k)); } });
   }

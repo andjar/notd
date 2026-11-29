@@ -50,8 +50,28 @@ Click a block's text to edit it; you then see and edit its raw text (a heading s
 | Ctrl+↑ / ↓ (Cmd on a Mac) | Folds / unfolds the block's children. The triangle left of the bullet does the same. |
 | Alt+Shift+A | Archives the block, or takes it out of the archive (see *Archiving* below). |
 | Alt+Shift+D | Sets the block's deadline with the date picker (the tasks plugin; see *Dates* below). |
-| Escape | Stops editing. |
+| Escape | Stops editing; the block is left selected (see *Selecting blocks* below). |
+| Shift+↑ / ↓ on the first / last line | Selects the block and the one above / below. |
 | Ctrl+Z / Ctrl+Shift+Z (Cmd on a Mac) | Undoes / redoes the last action: a split, an indent, a move, a join. Text you typed in the block you are editing is undone first. |
+
+## Selecting blocks
+
+To act on several blocks at once, select them: press **Escape** while editing a block (it stays selected), then **Shift+↓** or **Shift+↑** to take in the blocks below or above; or **Shift+click** another block while editing one. A selected block carries what is shown under it. Then:
+
+| Key | Does |
+| --- | --- |
+| ↑ / ↓ | Selects the block above / below instead. Shift+↑ / ↓ grows or shrinks the selection. |
+| Tab / Shift+Tab | Indents / outdents them all. |
+| Alt+Shift+↑ / ↓ | Moves them up / down, in their order. |
+| Backspace or Delete | Deletes them. |
+| Ctrl+Enter | Makes each a task, ticks it, or makes it a block again (the tasks plugin). |
+| Alt+Shift+A | Archives them. |
+| Ctrl+C / Ctrl+X | Copies / cuts them, with what is under them, as an outline (`- ` per block, indented). |
+| Ctrl+A | Selects every block on the page. |
+| Enter | Edits the first selected block. |
+| Escape | Ends the selection; so does a click anywhere. |
+
+The block menu (right-click a selected bullet) acts on the whole selection too, and one Ctrl+Z undoes what was done to them all. Copied blocks paste back as blocks, with their children: into the block being edited when it is empty, or after it. A Markdown outline copied from elsewhere (lines starting `- `, `* ` or `+ `, indented for levels) pastes as blocks the same way.
 
 ## What you can write
 

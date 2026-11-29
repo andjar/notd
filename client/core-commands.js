@@ -6,6 +6,7 @@ import { pickFiles, upload, insertIntoBlock } from './ui/attach.js';
 import { saveAsTemplate } from './ui/templates.js';
 import { archiveNotes } from './lib/archive.js';
 import { askDate } from './ui/datepicker.js';
+import { activeSelection } from './ui/selection.js';
 import { isArchived } from './lib/fields.js';
 
 export function registerCoreCommands({ palette, go }) {
@@ -78,7 +79,7 @@ export function registerCoreCommands({ palette, go }) {
   });
   reg({ id: 'block.attach', title: 'Attach a file', menu: 'block', run: attach });
   reg({ id: 'block.template', title: 'Save as a template', menu: 'block', run: saveAsTemplate });
-  reg({ id: 'block.delete', title: 'Delete block', menu: 'block', run: (ctx) => ctx.outline.remove(ctx.id) });
+  reg({ id: 'block.delete', title: 'Delete block', menu: 'block', run: (ctx) => { (ctx.tops ?? [ctx.id]).forEach((id) => ctx.outline.remove(id)); activeSelection()?.clear(); } });
 
   // Dates: a click on a date ({deadline:: 2026-12-04}, wherever it is shown) opens the date picker for it;
   // /date and "Date…" in the block menu set {date:: …}. Plugins open it for their fields with askDate().
@@ -88,7 +89,9 @@ export function registerCoreCommands({ palette, go }) {
   // Archiving, in the outline or on a note in a view: the note and what is under it are no longer shown.
   const archive = (on) => (ctx) => {
     if (ctx.editor?.editing === ctx.id) ctx.editor.finish();
-    return archiveNotes([ctx.id], on, ctx.outline);
+    const ids = ctx.tops ?? [ctx.id];
+    activeSelection()?.clear();
+    return archiveNotes(ids, on, ctx.outline);
   };
   reg({ id: 'block.archive', title: 'Archive', menu: 'block', key: 'Alt+Shift+a', when: (ctx) => !!block(ctx) && !isArchived(block(ctx).text), run: archive(true) });
   reg({ id: 'block.unarchive', title: 'Unarchive', menu: 'block', key: 'Alt+Shift+a', when: (ctx) => !!block(ctx) && isArchived(block(ctx).text), run: archive(false) });

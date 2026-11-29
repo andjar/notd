@@ -100,6 +100,9 @@
   cursor: pointer;
 }
 
+/* Selected blocks (ui/selection.js): acted on together. */
+.block.selected > .row { background: var(--accent-soft); border-radius: var(--radius); }
+
 /* Archived blocks: folded away behind "3 archived" at the end of their list; shown, they are dimmed. */
 .children > .block.archived:not(.zoomed) { display: none; }
 .children.show-archived > .block.archived { display: block; }
