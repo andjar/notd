@@ -153,9 +153,18 @@ export function isPlain(text) {
   return !/[\\`*_~[\]()<>{}#!|&:]|^\s*([-+>]|\d+[.)])\s|^ {4}|\n/m.test(text) && !inlineTriggers.some((p) => p.test(text));
 }
 
-/** A block's text as HTML (not yet sanitised). A leading heading marker is left to the row. */
+/**
+ * A block's text as HTML (not yet sanitised). A leading heading marker is left to the row, and only the
+ * first line is the heading (<p class="heading-line">); the lines after it are ordinary text, as in Markdown.
+ */
 export function toHtml(text) {
+  const heading = HEADING.test(text);
   const { html, rest } = splitStart(text.replace(HEADING, ''));
+  if (heading) {
+    const nl = rest.indexOf('\n');
+    const after = nl < 0 ? '' : marked.parse(rest.slice(nl + 1)).trim();
+    return `<p class="heading-line">${html}${marked.parseInline(nl < 0 ? rest : rest.slice(0, nl))}</p>${after}`;
+  }
   const body = marked.parse(rest).trim();
   if (!html) return body;
   return body.startsWith('<p>') ? '<p>' + html + body.slice(3) : '<p>' + html + '</p>' + body;

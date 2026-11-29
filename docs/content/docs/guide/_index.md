@@ -75,7 +75,7 @@ The block menu (right-click a selected bullet) acts on the whole selection too, 
 
 ## What you can write
 
-Text is Markdown: `**bold**`, `*italic*`, `` `code` ``, `[a link](https://…)`, lists, quotes, tables and fenced code. A block starting with `# `, `## ` or `### ` is a heading. On top of that:
+Text is Markdown: `**bold**`, `*italic*`, `` `code` ``, `[a link](https://…)`, lists, quotes, tables and fenced code. A block starting with `# `, `## ` or `### ` is a heading: its first line is, and lines after it (Shift+Enter) are ordinary text under it. On top of that:
 
 | Write | Shows |
 | --- | --- |
