@@ -32,7 +32,7 @@ Around its own notes, a page shows views that depend on what kind of page it is:
 
 The notes are the same either way: each is kept under one parent, and a view only changes how they are shown. So a note in a view is the note itself: click its text to edit it in place (Enter, Escape or clicking elsewhere saves it; Shift+Enter starts a new line), tick its task, or drop an e-mail onto it. To indent, move or add notes under it, open it with the dot before it: zoomed into a block, a page shows just the block, as an outline. On a page shown as a view, **Add a note** at the end adds one at the end of the page and opens it to write in. In the journal, days leave out the pages under them and their linked references, to keep the days short; open a day for those.
 
-What each kind of page shows is set in one place in the code, `client/layouts.js`, and plugins add kinds of page and views of their own (see [Plugins](../plugins/#layouts-what-pages-show)).
+What each kind of page shows is set in one place in the code, `client/layouts.js`, and plugins add kinds of page and views of their own (see [Plugins](../plugins/#layouts-what-pages-show)). [Views and layouts](views/) explains the idea, with examples: people pages that brief you, the week ahead on today, a page for a month.
 
 ## Writing
 
@@ -105,6 +105,8 @@ Anything a query can say goes in a view; the view only ever shows the block's ow
 - **The tree is one click away.** Click the block's bullet: zoomed into it, its children are shown as blocks again, to edit, move or delete.
 - **Keys go past it.** Arrow keys skip the children, and Enter at the end of the block makes a new block after it, not a hidden child.
 - **Take it out** by deleting the `{view:: …}` field: the children are shown as the tree again.
+
+More examples, such as a project's correspondence by sender and a reading log by year, are under [Views and layouts](views/).
 
 Times and days are read on the server's clock. If notd runs somewhere set to another time zone than yours, set `timezone` in `config.local.php`, such as `'timezone' => 'Europe/Oslo'`.
 

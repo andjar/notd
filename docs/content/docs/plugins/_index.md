@@ -80,7 +80,7 @@ export function activate(notd) {
 
 ## Layouts: what pages show
 
-What a page shows around its own notes is a list of **views**, chosen by the **kinds of page** it is. A kind is a test on the page; a view is where notes come from (a query, or a loader) and how they are shown. The core's kinds and views are in `client/layouts.js`: `page` (every page: the pages under it, linked references), `day` (a journal date: the notes dated on it) and `big` (a page of more than 2,000 notes, too big to load whole: its top-level notes, 500 at a time). The tasks plugin adds **To do** to today the same way:
+What a page shows around its own notes is a list of **views**, chosen by the **kinds of page** it is. (For the idea and worked examples, see [Views and layouts](../guide/views/) in the guide; this section is the reference.) A kind is a test on the page; a view is where notes come from (a query, or a loader) and how they are shown. The core's kinds and views are in `client/layouts.js`: `page` (every page: the pages under it, linked references), `day` (a journal date: the notes dated on it) and `big` (a page of more than 2,000 notes, too big to load whole: its top-level notes, 500 at a time). The tasks plugin adds **To do** to today the same way:
 
 ```js
 notd.layouts.view({
