@@ -1,11 +1,20 @@
-// Link suggestions while typing: after [[ or #, a list of matching page titles
-// (aliases count) appears at the caret. Arrow keys move, Enter or Tab picks,
-// Escape closes. Picking a title that does not exist yet is fine: the link
-// works and the page appears when it is first opened.
+// Suggestions while typing, at the caret. After [[ or #: matching page titles
+// (aliases count); picking a title that does not exist yet is fine, the page
+// appears when it is first opened. After `{`: the fields in use, most used
+// first, with a near miss for a typo ("deadlnie": did you mean deadline?) and
+// a new field; picking one writes `{key:: }` and goes on to its value. After
+// `{key::`: the values that field has had, or, for a field that holds dates,
+// what the typed date means ("fri" is 2026-12-04), Today, Tomorrow and the
+// date picker. Arrow keys move, Enter or Tab picks, Escape closes.
 
 import { api } from '../lib/api.js';
+import { cached } from '../lib/cache.js';
 import { typedLink, suggest, completion } from '../lib/links.js';
+import { typedField, suggestKeys, suggestValues } from '../lib/fields.js';
+import { parseDate, dateValue, addDays } from '../lib/dates.js';
+import { today, dayLabel } from '../lib/route.js';
 import { readText, getCaret, setCaret } from './editor.js';
+import { askDate } from './datepicker.js';
 
 let pages = null;
 export function forgetPages() { pages = null; }
@@ -13,6 +22,11 @@ async function allPages() {
   pages ??= api.pages().catch(() => []);
   return pages;
 }
+const fieldsInUse = () => cached('fields', () => api.fields()).catch(() => []);
+const valuesOf = (key) => cached(`fields:${key}`, () => api.fields(key)).catch(() => []);
+
+/** Fields that hold dates even in a notebook where none has been written yet. */
+const DATE_KEYS = new Set(['date', 'deadline', 'scheduled', 'start', 'done', 'published', 'finished', 'review', 'archived']);
 
 export class Autocomplete {
   constructor(editor) {
@@ -24,7 +38,7 @@ export class Autocomplete {
     document.body.append(this.box);
     this.items = [];
     this.active = 0;
-    this.link = null;
+    this.at = null;            // { id, caret } where the suggestions were made
     const root = editor.view.root;
     root.addEventListener('input', () => this.#update());
     root.addEventListener('keydown', (e) => this.#key(e), true); // before the editor's keys
@@ -46,16 +60,49 @@ export class Autocomplete {
     const text = readText(content);
     const caret = getCaret(content);
     const link = typedLink(text, caret);
-    if (!link || (link.kind === '#' && link.query === '')) return this.close();
-    const list = suggest(await allPages(), link.query);
-    if (this.editor.editing !== id) return;
-    const q = link.query.trim();
-    this.items = [...list.map((t) => ({ title: t })),
-      ...(q && !list.some((t) => t.toLowerCase() === q.toLowerCase()) ? [{ title: q, create: true }] : [])];
-    if (!this.items.length) return this.close();
-    this.link = { ...link, id, caret };
+    const field = !link && typedField(text, caret);
+    const items = link ? (link.kind === '#' && link.query === '' ? [] : await this.#linkItems(link))
+      : field ? await this.#fieldItems(field) : [];
+    if (this.editor.editing !== id || getCaret(content) !== caret) return;   // typed on meanwhile: the next input event answers
+    if (!items.length) return this.close();
+    this.items = items;
+    this.at = { id, caret };
     this.active = 0;
     this.#draw(content);
+  }
+
+  async #linkItems(link) {
+    const list = suggest(await allPages(), link.query);
+    const q = link.query.trim();
+    const put = (title) => () => this.#replace(link.start, completion(link.kind, title), { skip: link.kind === '[[' ? ']]' : '' });
+    return [...list.map((t) => ({ label: t, pick: put(t) })),
+      ...(q && !list.some((t) => t.toLowerCase() === q.toLowerCase()) ? [{ label: `New page: ${q}`, pick: () => { put(q)(); forgetPages(); } }] : [])];
+  }
+
+  async #fieldItems(f) {
+    const inUse = await fieldsInUse();
+    if (f.part === 'key') {
+      const q = f.query.trim();
+      const key = (k) => () => {                    // in the middle of a field's key, its value stays
+        const rest = this.#after().match(/^[\p{L}\p{N}_-]*:: ?/u);
+        this.#replace(f.start, `{${k}:: `, rest ? { through: rest[0].length } : { close: '}' });
+        this.#update();
+      };
+      const note = (k) => (k.near ? 'did you mean this?' : `${k.kind && k.kind !== 'text' ? `${k.kind}, ` : ''}${k.count} ${k.count === 1 ? 'note' : 'notes'}`);
+      const list = suggestKeys(inUse, q);
+      return [...list.map((k) => ({ label: k.key, note: note(k), pick: key(k.key) })),
+        ...(q && !inUse.some((k) => k.key === q.toLowerCase()) ? [{ label: `New field: ${q}`, pick: key(q) }] : [])];
+    }
+    const value = (v) => () => this.#replace(f.start, v, { close: '}', past: true, through: this.#after().match(/^[^}\n]*(?=\})/)?.[0].length ?? 0 });
+    if (DATE_KEYS.has(f.key) || inUse.find((k) => k.key === f.key)?.kind === 'date') {
+      const now = today();
+      const typed = f.query.trim() ? parseDate(f.query, now) : null;
+      const day = (d, label) => ({ label: label ?? dateValue(d), note: dayLabel(d.day) + (d.time ? ` ${d.time}` : ''), pick: value(dateValue(d)) });
+      const calendar = { label: 'Pick on a calendar…', pick: () => this.#calendar(f) };
+      if (f.query.trim()) return typed ? [day(typed), calendar] : [calendar];
+      return [day({ day: now, time: null }, 'Today'), day({ day: addDays(now, 1), time: null }, 'Tomorrow'), calendar];
+    }
+    return suggestValues(await valuesOf(f.key), f.query).map((v) => ({ label: v.value, note: String(v.count), pick: value(v.value) }));
   }
 
   #draw(content) {
@@ -65,7 +112,8 @@ export class Autocomplete {
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', String(i === this.active));
       li.className = i === this.active ? 'active' : '';
-      li.textContent = it.create ? `New page: ${it.title}` : it.title;
+      li.textContent = it.label;
+      if (it.note) li.append(Object.assign(document.createElement('span'), { className: 'suggest-note', textContent: it.note }));
       return li;
     }));
     const sel = getSelection();
@@ -82,7 +130,7 @@ export class Autocomplete {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       stop();
       this.active = (this.active + (e.key === 'ArrowDown' ? 1 : -1) + this.items.length) % this.items.length;
-      this.#draw(this.editor.view.contentOf(this.link.id));
+      this.#draw(this.editor.view.contentOf(this.at.id));
     } else if (e.key === 'Enter' || e.key === 'Tab') {
       stop();
       this.#pick(this.active);
@@ -94,23 +142,48 @@ export class Autocomplete {
 
   #pick(i) {
     const item = this.items[i];
-    const { id, kind, start, caret } = this.link ?? {};
-    const content = id && this.editor.view.contentOf(id);
+    const at = this.at;
     this.close();
-    if (!item || !content) return;
+    this.at = at;
+    item?.pick();
+    this.at = null;
+  }
+
+  /** The text after the caret where the suggestions were made. */
+  #after() {
+    const content = this.at && this.editor.view.contentOf(this.at.id);
+    return content ? readText(content).slice(this.at.caret) : '';
+  }
+
+  /**
+   * Puts insert in place of what was typed from start to the caret, and `through` more characters after
+   * it (the rest of a value being changed). skip: text right after that the insert already ends with (a
+   * typed ]]); close: text to add after it unless it is there already (the } of a field), with the caret
+   * before it, or past it with past.
+   */
+  #replace(start, insert, { skip = '', close = '', past = false, through = 0 } = {}) {
+    const { id, caret } = this.at ?? {};
+    const content = id && this.editor.view.contentOf(id);
+    if (!content) return;
     const text = readText(content);
-    let end = caret;
-    if (kind === '[[' && text.slice(end, end + 2) === ']]') end += 2; // a closing ]] already typed
-    const insert = completion(kind, item.title);
-    const next = text.slice(0, start) + insert + text.slice(end);
+    let end = caret + through;
+    if (skip && text.slice(end, end + skip.length) === skip) end += skip.length;
+    const closed = close && text.startsWith(close, end);
+    const next = text.slice(0, start) + insert + (close && !closed ? close : '') + text.slice(end);
     content.textContent = next;
-    setCaret(content, start + insert.length);
+    setCaret(content, start + insert.length + (past ? close.length : 0));
     this.editor.outline.edit(id, next);
-    if (item.create) forgetPages();
+    this.at = { id, caret: start + insert.length };
+  }
+
+  /** The date picker for the field being typed: the field is closed first, so the picker's answer goes into it. */
+  #calendar(f) {
+    this.#replace(f.start, f.query, { close: '}' });
+    askDate({ id: this.at.id, outline: this.editor.outline, editor: this.editor }, f.key);
   }
 
   close() {
     this.box.hidden = true;
-    this.link = null;
+    this.at = null;
   }
 }

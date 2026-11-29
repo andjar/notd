@@ -45,6 +45,18 @@ test('a page past the limit comes without its blocks, or with the branch of the 
     eq(3, count(Read::page($pdo, 'New York City', null, 3)['blocks']));
 });
 
+test('fields in use, most used first, with what kind of values they mostly hold; and the values of one', function () {
+    $pdo = fresh_db();
+    $p = new_id();
+    Ops::apply($pdo, [['op' => 'create', 'kind' => 'page', 'id' => $p, 'title' => 'Fields'],
+        ['op' => 'create', 'parent' => $p, 'text' => 'a {status:: open} {deadline:: 2026-12-04} {rating:: 4}'],
+        ['op' => 'create', 'parent' => $p, 'text' => 'b {status:: Open} {deadline:: 2026-12-05 14:00} {rating:: five}'],
+        ['op' => 'create', 'parent' => $p, 'text' => 'c {Status:: closed} {rating:: 3}']]);
+    eq([['rating', 3, 'number'], ['status', 3, 'text'], ['deadline', 2, 'date']],    // ties by name
+        array_map(fn($f) => [$f['key'], $f['count'], $f['kind']], Read::fields($pdo, null)));
+    eq([['value' => 'Open', 'count' => 2], ['value' => 'closed', 'count' => 1]], Read::fields($pdo, 'STATUS'), 'values that differ only in case are one');
+});
+
 test('outline order puts children before the next sibling, even with prefix sort keys', function () {
     $pdo = fresh_db();
     mk($pdo, ['op' => 'create', 'kind' => 'page', 'id' => PA, 'title' => 'P'],

@@ -12,6 +12,8 @@ All reads are `GET`. Lists of blocks are flat and in **outline order**: depth fi
 | `node?id=...` | `{"node", "descendants"}`: any node and everything under it. |
 | `backlinks?id=...` | For a page: blocks on other pages that link to it, tag it or embed it, also through its aliases. For a block: blocks that reference or embed it. Grouped by page: `[{"page": {"id", "title"}, "blocks": [...]}]`. |
 | `pages` | Every page and document: `id`, `kind`, `title`, `updated`, `aliases`, ordered by title. |
+| `fields` | The fields in use, most used first: `[{"key", "count", "kind"}]`, where `kind` is `date` or `number` when most of the field's values are, else `text`. For suggestions while typing. |
+| `fields?key=...` | The values of one field, most used first (values that differ only in case are one): `[{"value", "count"}]`, at most 50. |
 | `journal-days?month=YYYY-MM` | The dates in that month whose journal page has some text. |
 | `journal-days?before=YYYY-MM-DD&limit=10` | The latest dates before that day whose journal page has some text, newest first (at most 100). |
 
@@ -104,6 +106,24 @@ GET /api/v1/pages
 ```response
 200
 [{"title": "2026-11-20", "aliases": []}, {"title": "New York City", "aliases": ["NYC"]}]
+```
+
+```request
+GET /api/v1/fields
+```
+
+```response
+200
+[{"key": "alias", "count": 1, "kind": "text"}]
+```
+
+```request
+GET /api/v1/fields?key=alias
+```
+
+```response
+200
+[{"value": "NYC", "count": 1}]
 ```
 
 ```request

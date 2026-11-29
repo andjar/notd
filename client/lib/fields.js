@@ -25,3 +25,49 @@ export const DATE_VALUE = /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?$/;
 export function isArchived(text) {
   return /\{archived::[^}\n]*\}/i.test(text ?? '');
 }
+
+/**
+ * The field being typed just before the caret, if any: { part: 'key', start, query } after `{` (start is
+ * the offset of `{`), or { part: 'value', key, start, query } after `{key::` (start is where the value
+ * begins). `{{` (queries, embeds) is not a field.
+ */
+export function typedField(text, caret) {
+  const before = text.slice(0, caret);
+  let m = before.match(/(^|[^{])\{([\p{L}\p{N}_-]*)$/u);
+  if (m) return { part: 'key', start: caret - m[2].length - 1, query: m[2] };
+  m = before.match(/(^|[^{])\{([\p{L}\p{N}_-]+)::( ?)([^}\n]*)$/u);
+  if (m) return { part: 'value', key: m[2].toLowerCase(), start: caret - m[4].length, query: m[4] };
+  return null;
+}
+
+/** How many letters to add, drop or change to turn a into b (stops counting past 3). */
+function distance(a, b) {
+  if (Math.abs(a.length - b.length) > 3) return 4;
+  let row = [...Array(b.length + 1).keys()];
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+
+/**
+ * Keys for what is typed after `{`, from the fields in use ([{ key, count, kind }], most used first): those
+ * starting with it, then containing it, then near misses ({ ..., near: true }: "deadlnie" → deadline).
+ */
+export function suggestKeys(fields, query, limit = 8) {
+  const q = query.toLowerCase();
+  const starts = fields.filter((f) => f.key.startsWith(q));
+  const contains = q ? fields.filter((f) => !f.key.startsWith(q) && f.key.includes(q)) : [];
+  const near = q.length >= 4 ? fields.filter((f) => !f.key.includes(q) && distance(q, f.key) <= (q.length >= 7 ? 2 : 1)).map((f) => ({ ...f, near: true })) : [];
+  return [...starts, ...contains, ...near].slice(0, limit);
+}
+
+/** Values for what is typed after `{key::`, from the values in use ([{ value, count }], most used first). */
+export function suggestValues(values, query, limit = 8) {
+  const q = query.trim().toLowerCase();
+  const starts = values.filter((v) => v.value.toLowerCase().startsWith(q) && v.value.toLowerCase() !== q);
+  const contains = q ? values.filter((v) => !v.value.toLowerCase().startsWith(q) && v.value.toLowerCase().includes(q)) : [];
+  return [...starts, ...contains].slice(0, limit);
+}

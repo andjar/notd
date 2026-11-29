@@ -43,6 +43,7 @@ export const api = {
   node: (id) => call('GET', 'node', { query: { id } }),
   backlinks: (id) => call('GET', 'backlinks', { query: { id } }),
   pages: () => call('GET', 'pages'),
+  fields: (key) => call('GET', 'fields', { query: { key } }),   // the fields in use, or the values of one
   journalDays: (q) => call('GET', 'journal-days', { query: typeof q === 'string' ? { month: q } : q }),
   search: (q, limit) => call('GET', 'search', { query: { q, limit } }),
   query: (q) => call('GET', 'query', { query: { q } }),
