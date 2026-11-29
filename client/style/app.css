@@ -241,6 +241,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 0
 .suggest { position: fixed; z-index: 30; min-width: 14rem; max-width: 24rem; }
 .suggest li { padding: 0.3rem 0.6rem; border-radius: var(--radius); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suggest li.active { background: var(--accent-soft); }
+.suggest-note { float: right; margin-left: 1rem; color: var(--fg-faint); font-size: 0.8em; line-height: 1.6; }
 
 /* The page title, with a star for the favourites. Titles are set in the serif, in line with the note text. */
 [data-slot="page.header"] > .panel { padding: 0; }

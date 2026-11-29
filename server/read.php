@@ -107,6 +107,18 @@ final class Read
     }
 
     /** Every page title with its aliases, for link suggestions. */
+    /** The fields in use, or the values of the field $key (see api/fields.php), for suggestions while typing. */
+    public static function fields(PDO $pdo, ?string $key): array
+    {
+        if ($key !== null) {
+            ($st = $pdo->prepare('SELECT min(value) AS value, count(*) AS count FROM fields WHERE key = ? GROUP BY value_key ORDER BY count DESC, value LIMIT 50'))->execute([strtolower($key)]);
+            return array_map(fn($r) => ['value' => $r['value'], 'count' => (int) $r['count']], $st->fetchAll());
+        }
+        return array_map(fn($r) => ['key' => $r['key'], 'count' => (int) $r['count'], 'kind' => $r['dates'] * 2 > $r['count'] ? 'date' : ($r['nums'] * 2 > $r['count'] ? 'number' : 'text')],
+            $pdo->query("SELECT key, count(*) AS count, sum(value GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*') AS dates, sum(num IS NOT NULL) AS nums
+                FROM fields GROUP BY key ORDER BY count DESC, key LIMIT 500")->fetchAll());
+    }
+
     public static function pages(PDO $pdo): array
     {
         $aliases = [];

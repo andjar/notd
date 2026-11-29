@@ -63,7 +63,7 @@ Text is Markdown: `**bold**`, `*italic*`, `` `code` ``, `[a link](https://…)`,
 | `#tag`, `#[[two words]]` | A tag: a link that says what the block is about. |
 | `((block id))` | The text of another block, linked to it. |
 | `{{embed ((block id))}}`, `{{embed [[Page]]}}` | A block with its children, or a whole page, shown in place. |
-| `{rating:: 5}` | A field, shown as a small label; fields can be queried. A date (`{deadline:: 2026-12-04}`, or with a time, `2026-12-04 14:00`) can be clicked to change it with the date picker. |
+| `{rating:: 5}` | A field, shown as a small label; fields can be queried. A date (`{deadline:: 2026-12-04}`, or with a time, `2026-12-04 14:00`) can be clicked to change it with the date picker. While you type, suggestions help (see *Fields* below). |
 | `{{query tag:book rating>=4}}` | The notes a query finds, listed in place and kept up to date (see *Queries* below). |
 | `![name](file:id)` | A stored image (or `[name](file:id)` for a link to a file). You rarely type these: see *Files and images* below. |
 
@@ -111,6 +111,15 @@ Anything a query can say goes in a view; the view only ever shows the block's ow
 More examples, such as a project's correspondence by sender and a reading log by year, are under [Views and layouts](views/).
 
 Times and days are read on the server's clock. If notd runs somewhere set to another time zone than yours, set `timezone` in `config.local.php`, such as `'timezone' => 'Europe/Oslo'`.
+
+## Fields
+
+Type `{` and the fields already in use appear, most used first; keep typing to narrow them, and Enter or Tab picks one. A typo is caught: `{deadlnie` offers **deadline** (“did you mean this?”) before **New field: deadlnie**. Picking a field writes `{deadline:: }` and goes on to its value:
+
+- For most fields, the values it already has, most used first: `{status:: ` offers `open`, `closed`, … .
+- For a field that holds dates (`deadline`, `scheduled`, `date`, and any field whose values are mostly dates), **Today**, **Tomorrow** and **Pick on a calendar…**; type a date the way the date picker takes it (`fri`, `+3`, `12.12 14:00`) and the suggestion shows the date it means, ready for Enter.
+
+Suggestions work in the middle of a field too: put the caret in a value, delete a letter, and picking another value changes the whole value.
 
 ## Dates
 
