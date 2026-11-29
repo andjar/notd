@@ -66,10 +66,12 @@
   outline: none;
   padding-left: 0.125rem;
 }
-.row.h1 > .content, .row.h2 > .content, .row.h3 > .content { font-family: var(--font-title); font-weight: 600; line-height: 1.3; letter-spacing: -0.005em; }
-.row.h1 > .content { font-size: 1.65rem; }
-.row.h2 > .content { font-size: 1.4rem; }
-.row.h3 > .content { font-size: 1.2rem; }
+/* A heading is the block's first line only (lib/markdown.js); while editing, the first line of the raw text. */
+:is(.row.h1, .row.h2, .row.h3) > .content > .heading-line, :is(.row.h1, .row.h2, .row.h3) > .content[contenteditable]::first-line { font-family: var(--font-title); font-weight: 600; line-height: 1.3; letter-spacing: -0.005em; }
+.row.h1 > .content > .heading-line, .row.h1 > .content[contenteditable]::first-line { font-size: 1.65rem; }
+.row.h2 > .content > .heading-line, .row.h2 > .content[contenteditable]::first-line { font-size: 1.4rem; }
+.row.h3 > .content > .heading-line, .row.h3 > .content[contenteditable]::first-line { font-size: 1.2rem; }
+.heading-line { font-weight: 600; }   /* a heading shown in a view or a reference */
 .row.h1, .row.h2 { margin-top: 0.5rem; }
 
 /* Children: one toggle width in, so a child's bullet sits under its parent's text, with the guide line down the middle of the parent's bullet. */
@@ -131,6 +133,7 @@
 .content > :first-child { margin-top: 0; }
 .content > :last-child { margin-bottom: 0; }
 .content p { margin: 0 0 0.5em; }
+.content > p.heading-line { margin-bottom: 0.15em; }   /* the text under a heading follows it closely */
 .content ul, .content ol { margin: 0.25em 0; padding-left: 1.5em; }  /* markers inside the text box, never over the bullet */
 .content pre {
   margin: 0.25em 0;

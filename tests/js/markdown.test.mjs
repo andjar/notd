@@ -19,7 +19,7 @@ test('page links, tags and two-word tags', () => {
 });
 
 test('a heading marker is left to the row', () => {
-  assert.equal(html('## Plan'), '<p>Plan</p>');
+  assert.equal(html('## Plan'), '<p class="heading-line">Plan</p>');
 });
 
 test('references, embeds and fields', () => {
@@ -62,4 +62,11 @@ test('{{query ...}} becomes an empty widget for the browser to fill; code keeps 
   assert.match(html, /<span class="widget" data-widget="query" data-match="\[&quot;\{\{query type:book sort:-rating\}\}&quot;,&quot;type:book sort:-rating&quot;\]"><\/span>/);
   assert.doesNotMatch(toHtml('`{{query type:book}}`'), /widget/);
   assert.match(toHtml('{{query}}'), /data-match="\[&quot;\{\{query\}\}&quot;,&quot;&quot;\]"/);
+});
+
+test('only the first line of a heading block is the heading; the lines after it are ordinary text', () => {
+  assert.equal(html('## Plan'), '<p class="heading-line">Plan</p>');
+  assert.equal(html('## Plan for **May**\nBook the venue\n\n- a list'), '<p class="heading-line">Plan for <strong>May</strong></p><p>Book the venue</p>\n<ul>\n<li>a list</li>\n</ul>');
+  assert.equal(html('#tag at the start'), html('#tag at the start'), 'a tag is not a heading');
+  assert.doesNotMatch(html('#tag at the start'), /heading-line/);
 });

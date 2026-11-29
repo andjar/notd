@@ -33,7 +33,7 @@ MEASURE = """() => [...document.querySelectorAll('.block')].map((b) => {
 
 def setup(s):
     ops = [{'op': 'create', 'kind': 'page', 'id': P, 'title': 'Geometry'}]
-    texts = ['plain', '# Heading one', '## Heading two', '### Heading three', LONG, 'line one\nline two']
+    texts = ['plain', '# Heading one', '## Heading two', '### Heading three', LONG, 'line one\nline two', '## Heading with text\nunder it, not a heading']
     for i, t in enumerate(texts):
         ops.append({'op': 'create', 'id': B(i + 1), 'parent': P, 'text': t})
     ops.append({'op': 'create', 'id': B(20), 'parent': B(1), 'text': 'child'})
@@ -53,7 +53,7 @@ def bullets_sit_on_the_middle_of_the_first_line_at_every_width():
                 page = open_page(b, s.url + '#/page/Geometry', errors, width=width)
                 page.wait_for_selector('.block')
                 rows = page.evaluate(MEASURE)
-                assert len(rows) == 9, rows
+                assert len(rows) == 10, rows
                 for r in rows:
                     assert abs(r['bulletMid'] - r['lineMid']) <= 1, (width, r)
                     assert abs(r['toggleMid'] - r['bulletMid']) <= 0.5, (width, r)
@@ -64,6 +64,10 @@ def bullets_sit_on_the_middle_of_the_first_line_at_every_width():
                 parent, child = by_text['plain'], by_text['child']
                 assert abs(parent['guideX'] - parent['bulletX']) <= 1, (width, parent)
                 assert child['bulletX'] > parent['contentLeft'] - 1, 'a child bullet sits under its parent text'
+                sizes = page.evaluate(f"""() => [...document.querySelector('.block[data-id="{B(7)}"] .content').children]
+                    .map((e) => parseFloat(getComputedStyle(e).fontSize))""")
+                body = page.evaluate(f"""() => parseFloat(getComputedStyle(document.querySelector('.block[data-id="{B(1)}"] .content')).fontSize)""")
+                assert sizes[0] > body * 1.2 and sizes[1] == body, ('only the first line is the heading', sizes, body)
                 assert errors == [], errors
                 page.close()
     finally:
