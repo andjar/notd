@@ -68,3 +68,19 @@ test('a job queued by an action exists only if the change does', function () {
     eq(1, count(job_rows($pdo)), 'only the job from the page creation; the failed batch left none');
     remove_tree($dir);
 });
+
+test('stuck running jobs are recovered after lease expiry and UTF-8 tails stay valid', function () {
+    $pdo = fresh_db();
+    $old = now_ms() - 400_000;
+    $pdo->prepare("INSERT INTO jobs (kind, payload, status, created, run_after, started) VALUES ('recover', '{}', 'running', ?, ?, ?)")
+        ->execute([$old, $old, $old]);
+    $ran = false;
+    Jobs::$handlers['recover'] = function () use (&$ran): string {
+        $ran = true;
+        return str_repeat('æ', 3000);
+    };
+    Jobs::work($pdo);
+    ok($ran, 'stale running job recovered');
+    $out = (string) $pdo->query("SELECT output FROM jobs WHERE kind = 'recover'")->fetchColumn();
+    ok(mb_check_encoding($out, 'UTF-8') && strlen($out) <= 4000, 'UTF-8 safe tail');
+});

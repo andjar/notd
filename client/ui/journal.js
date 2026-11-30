@@ -6,6 +6,7 @@ import { api } from '../lib/api.js';
 import { today, pageLink, dayLabel } from '../lib/route.js';
 import { PageScreen } from './page.js';
 import { forgetNodes } from './text.js';
+import { notice } from '../lib/notice.js';
 
 const BATCH = 5;
 
@@ -16,6 +17,7 @@ export class JournalScreen {
     this.oldest = null;
     this.done = false;
     this.loading = false;
+    this.disposed = false;
   }
 
   async show() {
@@ -24,6 +26,7 @@ export class JournalScreen {
     const first = today();
     this.oldest = first;
     await this.#day(first, true);
+    if (this.disposed) return;
     this.sentinel = document.createElement('div');
     this.sentinel.className = 'journal-more';
     this.root.append(this.sentinel);
@@ -37,13 +40,17 @@ export class JournalScreen {
     this.loading = true;
     try {
       const days = await api.journalDays({ before: this.oldest, limit: BATCH });
+      if (this.disposed) return;
       for (const d of days) await this.#day(d, false);
+      if (this.disposed) return;
       if (days.length) this.oldest = days.at(-1);
       if (days.length < BATCH) {
         this.done = true;
         this.observer?.disconnect();
         this.sentinel.textContent = this.days.length > 1 ? '' : 'Earlier days with notes will appear here.';
       }
+    } catch (e) {
+      if (!this.disposed) notice(`Could not load earlier days: ${e.message}`, { error: true });
     } finally {
       this.loading = false;
     }

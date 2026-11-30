@@ -48,7 +48,7 @@ final class Search
             }
             $term = $phrase ? '"' . implode(' ', $words) . '"' : implode(' ', array_map(fn($w) => '"' . $w . '"*', $words));
             if ($part[1] === '-') {
-                $not[] = $term;
+                $not[] = !$phrase && count($words) > 1 ? "($term)" : $term;
             } else {
                 $want[] = $term;
             }
@@ -68,16 +68,16 @@ final class Search
         }
         $limit = max(1, min($limit, SEARCH_LIMIT_MAX));
         $st = $pdo->prepare("SELECT n.*, p.title AS page_title,
-                snippet(search, 2, char(57344), char(57345), '…', 16) AS snip,
-                snippet(search, 1, char(57344), char(57345), '…', 16) AS title_snip
-            FROM search JOIN nodes n ON n.id = search.node_id LEFT JOIN nodes p ON p.id = n.page_id
-            WHERE search MATCH ? ORDER BY bm25(search, 0, 10.0, 1.0), n.updated DESC LIMIT ? OFFSET ?");
+                snippet(search, 2, char(1), char(2), '…', 16) AS snip,
+                snippet(search, 1, char(1), char(2), '…', 16) AS title_snip
+            FROM search JOIN nodes n ON n.n = search.rowid LEFT JOIN nodes p ON p.id = n.page_id
+            WHERE search MATCH ? AND " . NOT_ARCHIVED . " ORDER BY bm25(search, 0, 10.0, 1.0), n.updated DESC LIMIT ? OFFSET ?");
         $st->execute([$fts, $limit, max(0, $offset)]);
         $out = [];
         foreach ($st->fetchAll() as $row) {
-            $snip = str_contains($row['snip'], "\u{E000}") || $row['title_snip'] === '' ? $row['snip'] : $row['title_snip'];
+            $snip = str_contains($row['snip'], "\x01") || $row['title_snip'] === '' ? $row['snip'] : $row['title_snip'];
             $out[] = ['node' => Nodes::shape($row), 'pageTitle' => $row['page_title'],
-                'snippet' => str_replace(["\u{E000}", "\u{E001}"], ['<mark>', '</mark>'], htmlspecialchars($snip, ENT_QUOTES))];
+                'snippet' => str_replace(["\x01", "\x02"], ['<mark>', '</mark>'], htmlspecialchars($snip, ENT_QUOTES))];
         }
         return $out;
     }

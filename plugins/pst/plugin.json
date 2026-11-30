@@ -2,6 +2,7 @@
   "name": "pst",
   "version": "1.0.0",
   "api": 1,
+  "requires": ["mail"],
   "description": "Import an Outlook archive (.pst): each folder becomes a page of its e-mails, shown by month, with their attachments and attached e-mails; each e-mail shows on the day it was sent too.",
   "browser": "main.js",
   "server": "server.php"

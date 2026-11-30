@@ -30,39 +30,106 @@ final class Files
      */
     public static function store(PDO $pdo, string $tmpPath, string $name): array
     {
+        fail_if(!mb_check_encoding($name, 'UTF-8'), 400, 'bad_request', 'File name must be valid UTF-8.');
         $parts = preg_split('#[/\\\\]#', $name) ?: [''];
         $name = trim(preg_replace('/[\x00-\x1F\x7F]/u', '', (string) end($parts)) ?? '');
+        if (mb_strlen($name) > TITLE_MAX) {
+            $extTmp = pathinfo($name, PATHINFO_EXTENSION);
+            $suffix = $extTmp !== '' ? ".$extTmp" : '';
+            $name = mb_substr($name, 0, max(1, TITLE_MAX - mb_strlen($suffix))) . $suffix;
+        }
         $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
-        fail_if($name === '' || !isset(FILE_TYPES[$ext]), 415, 'bad_type', "Files of type .$ext are not accepted.");
+        $types = self::types();
+        fail_if($name === '' || !isset($types[$ext]), 415, 'bad_type', "Files of type .$ext are not accepted.");
         $size = filesize($tmpPath);
         fail_if($size === false || $size > FILE_MAX_BYTES, 413, 'too_large', 'A file can be at most ' . (FILE_MAX_BYTES >> 20) . ' MB.');
         $mime = (new finfo(FILEINFO_MIME_TYPE))->file($tmpPath) ?: 'application/octet-stream';
-        $isText = in_array('text/plain', FILE_TYPES[$ext], true) && mb_check_encoding((string) file_get_contents($tmpPath), 'UTF-8');
-        fail_if(!in_array($mime, FILE_TYPES[$ext], true) && !$isText, 415, 'bad_type', "The content ($mime) does not match the name .$ext.");
-        $mime = FILE_TYPES[$ext][0];
+        $isText = in_array('text/plain', $types[$ext], true) && self::isUtf8File($tmpPath);
+        fail_if(!in_array($mime, $types[$ext], true) && !$isText, 415, 'bad_type', "The content ($mime) does not match the name .$ext.");
+        $mime = $types[$ext][0];
         $sha = hash_file('sha256', $tmpPath);
-        return Db::write($pdo, function (PDO $pdo) use ($tmpPath, $name, $ext, $size, $mime, $sha): array {
-            $st = $pdo->prepare('SELECT node_id FROM files WHERE sha256 = ?');
-            $st->execute([$sha]);
-            if (($existing = $st->fetchColumn()) !== false) {
-                return self::node($pdo, $existing);
+        $createdFile = null;
+        try {
+            return Db::write($pdo, function (PDO $pdo) use ($tmpPath, $name, $ext, $size, $mime, $sha, &$createdFile): array {
+                $st = $pdo->prepare('SELECT node_id FROM files WHERE sha256 = ?');
+                $st->execute([$sha]);
+                if (($existing = $st->fetchColumn()) !== false) {
+                    return self::node($pdo, $existing);
+                }
+                $rel = 'files/' . gmdate('Y/m') . "/$sha.$ext";
+                $abs = Config::dataDir() . '/' . $rel;
+                if (!is_dir(dirname($abs)) && !mkdir(dirname($abs), 0770, true) && !is_dir(dirname($abs))) {
+                    throw new RuntimeException('Cannot create ' . dirname($abs));
+                }
+                if (!is_file($abs)) {
+                    if (!copy($tmpPath, $abs)) {
+                        throw new RuntimeException("Cannot write $abs");
+                    }
+                    $createdFile = $abs;
+                }
+                $id = new_id();
+                $now = now_ms();
+                $pdo->prepare("INSERT INTO nodes (id, kind, page_id, title, created, updated) VALUES (?, 'file', ?, ?, ?, ?)")
+                    ->execute([$id, $id, $name, $now, $now]);
+                $pdo->prepare('INSERT INTO files (node_id, sha256, size, mime, path) VALUES (?, ?, ?, ?, ?)')->execute([$id, $sha, $size, $mime, $rel]);
+                Ops::changed($pdo, 'create', $id);
+                return self::node($pdo, $id);
+            });
+        } catch (Throwable $e) {
+            if ($createdFile !== null && is_file($createdFile)) {
+                @unlink($createdFile);
             }
-            $rel = 'files/' . gmdate('Y/m') . "/$sha.$ext";
-            $abs = Config::dataDir() . '/' . $rel;
-            if (!is_dir(dirname($abs)) && !mkdir(dirname($abs), 0770, true) && !is_dir(dirname($abs))) {
-                throw new RuntimeException('Cannot create ' . dirname($abs));
+            throw $e;
+        }
+    }
+
+    /** Extra file types plugins may register: ext => [canonical mime, accepted finfo mimes...]. */
+    public static array $extraTypes = [];
+
+    public static function types(): array
+    {
+        return self::$extraTypes + FILE_TYPES;
+    }
+
+    /** Streams a file in chunks to verify UTF-8 without loading 50 MB into RAM. */
+    private static function isUtf8File(string $path): bool
+    {
+        $h = @fopen($path, 'rb');
+        if ($h === false) {
+            return false;
+        }
+        $carry = '';
+        try {
+            while (!feof($h)) {
+                $chunk = $carry . (string) fread($h, 65536);
+                $carry = '';
+                $len = strlen($chunk);
+                if (!feof($h) && $len > 0) {
+                    // Hold up to 3 trailing bytes if they start an incomplete multi-byte UTF-8 sequence.
+                    $cut = 0;
+                    for ($i = 1; $i <= min(3, $len); $i++) {
+                        $b = ord($chunk[$len - $i]);
+                        if (($b & 0xC0) !== 0x80) {
+                            $need = ($b & 0xE0) === 0xC0 ? 2 : (($b & 0xF0) === 0xE0 ? 3 : (($b & 0xF8) === 0xF0 ? 4 : 1));
+                            if ($need > $i) {
+                                $cut = $i;
+                            }
+                            break;
+                        }
+                    }
+                    if ($cut > 0) {
+                        $carry = substr($chunk, $len - $cut);
+                        $chunk = substr($chunk, 0, $len - $cut);
+                    }
+                }
+                if ($chunk !== '' && !mb_check_encoding($chunk, 'UTF-8')) {
+                    return false;
+                }
             }
-            if (!is_file($abs) && !copy($tmpPath, $abs)) {
-                throw new RuntimeException("Cannot write $abs");
-            }
-            $id = new_id();
-            $now = now_ms();
-            $pdo->prepare("INSERT INTO nodes (id, kind, page_id, title, created, updated) VALUES (?, 'file', ?, ?, ?, ?)")
-                ->execute([$id, $id, $name, $now, $now]);
-            $pdo->prepare('INSERT INTO files (node_id, sha256, size, mime, path) VALUES (?, ?, ?, ?, ?)')->execute([$id, $sha, $size, $mime, $rel]);
-            Ops::changed($pdo, 'create', $id);
-            return self::node($pdo, $id);
-        });
+            return $carry === '' || mb_check_encoding($carry, 'UTF-8');
+        } finally {
+            fclose($h);
+        }
     }
 
     /** A file node with its file details: sha256, size, mime, url. */
@@ -90,22 +157,23 @@ final class Files
      */
     public static function verify(PDO $pdo, bool $clean = false): array
     {
-        $dir = Config::dataDir();
+        $dir = rtrim(str_replace('\\', '/', Config::dataDir()), '/');
         $report = ['checked' => 0, 'missing' => [], 'corrupt' => [], 'orphans' => []];
         $known = [];
         foreach ($pdo->query('SELECT node_id, sha256, path FROM files') as $row) {
             $report['checked']++;
-            $known[$row['path']] = true;
-            $abs = "$dir/{$row['path']}";
+            $relPath = str_replace('\\', '/', (string) $row['path']);
+            $known[$relPath] = true;
+            $abs = "$dir/$relPath";
             if (!is_file($abs)) {
-                $report['missing'][] = $row['path'];
+                $report['missing'][] = $relPath;
             } elseif (hash_file('sha256', $abs) !== $row['sha256']) {
-                $report['corrupt'][] = $row['path'];
+                $report['corrupt'][] = $relPath;
             }
         }
         if (is_dir("$dir/files")) {
             foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator("$dir/files", FilesystemIterator::SKIP_DOTS)) as $f) {
-                $rel = substr($f->getPathname(), strlen($dir) + 1);
+                $rel = substr(str_replace('\\', '/', $f->getPathname()), strlen($dir) + 1);
                 if (!isset($known[$rel])) {
                     $report['orphans'][] = $rel;
                     if ($clean) {

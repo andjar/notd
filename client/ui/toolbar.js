@@ -28,14 +28,16 @@ export class Toolbar {
       b.textContent = label;
       b.title = title;
       b.setAttribute('aria-label', title);
-      // pointerdown, and no default, so the block keeps focus (and the keyboard stays up)
-      b.addEventListener('pointerdown', (e) => { e.preventDefault(); this.#press(key); });
-      b.addEventListener('click', (e) => { if (e.detail === 0) this.#press(key); }); // keyboard activation
+      // Prevent focus loss on press, then run on click so users can slide off to cancel.
+      b.addEventListener('pointerdown', (e) => { e.preventDefault(); });
+      b.addEventListener('click', () => { this.#press(key); });
       this.el.append(b);
     }
     document.body.append(this.el);
     document.addEventListener('focusin', () => this.#update());
     document.addEventListener('focusout', () => setTimeout(() => this.#update(), 0));
+    const mq = matchMedia(SMALL);
+    mq.addEventListener?.('change', () => this.#update());
     const vv = window.visualViewport;
     vv?.addEventListener('resize', () => this.#place());
     vv?.addEventListener('scroll', () => this.#place());

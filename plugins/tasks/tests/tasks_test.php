@@ -49,3 +49,14 @@ test('ticking a task (an edit) updates its status', function () {
     Ops::apply($pdo, [['op' => 'edit', 'id' => $id, 'text' => 'DONE buy milk']]);
     eq([], Query::run($pdo, 'task:todo')['nodes']);
 });
+
+test('heading tasks are indexed and invalid task operators are refused', function () {
+    $pdo = fresh_db();
+    $p = new_id();
+    Ops::apply($pdo, [
+        ['op' => 'create', 'kind' => 'page', 'id' => $p, 'title' => 'H'],
+        ['op' => 'create', 'parent' => $p, 'text' => '## TODO heading task'],
+    ]);
+    eq(1, count(Query::run($pdo, 'task:todo')['nodes']));
+    eq('bad_query', throws(fn() => Query::run($pdo, 'task>todo'), HttpError::class)->codeName);
+});

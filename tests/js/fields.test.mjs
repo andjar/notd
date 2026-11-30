@@ -39,3 +39,10 @@ test('values: starting with what is typed, then containing it; the one typed in 
   assert.deepEqual(suggestValues(values, '').map((v) => v.value), ['open', 'closed', 'reopened']);
   assert.deepEqual(suggestValues(values, 'open').map((v) => v.value), ['reopened']);
 });
+
+test('fields inside code spans and fences are ignored by getField and setField', () => {
+  assert.equal(getField('`{status:: fake}` real {status:: open}', 'status'), 'open');
+  assert.equal(isArchived('`{archived:: 2026-11-29}`'), false);
+  assert.equal(setField('`{a:: 1}` text', 'a', '2'), '`{a:: 1}` text {a:: 2}');
+  assert.equal(getField('x {foo.bar:: ok}', 'foo.bar'), 'ok');
+});

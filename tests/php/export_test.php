@@ -98,3 +98,36 @@ test('stored files are copied and links to them become relative paths', function
         "- Read [this](../{$f['path']}) and [that](file:01900000-0000-7000-8000-0000000000ff)"), 'unknown file ids stay as they are');
     eq(['written' => 0, 'unchanged' => 2, 'deleted' => 0], Markdown::export($pdo, export_dir()));
 });
+
+test('Windows reserved device names are escaped in fileName', function () {
+    eq('pages/%43ON.md', Markdown::fileName(['title' => 'CON']));
+    eq('pages/%6Eul.md', Markdown::fileName(['title' => 'nul']));
+    eq('pages/%43OM1.md', Markdown::fileName(['title' => 'COM1']));
+});
+
+test('Markdown::parse round-trips exported page with multiline bullets, doc kind, and file links', function () {
+    $pdo = fresh_db();
+    $p = new_id();
+    $d = new_id();
+    $tmp = tempnam(sys_get_temp_dir(), 'notd');
+    file_put_contents($tmp, 'abc');
+    $f = Files::store($pdo, $tmp, 'pic.txt');
+    unlink($tmp);
+    Ops::apply($pdo, [
+        ['op' => 'create', 'kind' => 'doc', 'id' => $d, 'title' => 'DocSpec', 'text' => "Intro\n- dash line"],
+        ['op' => 'create', 'kind' => 'page', 'id' => $p, 'title' => 'Spec', 'text' => "Page intro\n- page dash"],
+        ['op' => 'create', 'id' => E1, 'parent' => $p, 'text' => "First\n- bullet in body\nid:: literal\n\npara", 'collapsed' => true],
+        ['op' => 'create', 'id' => E2, 'parent' => E1, 'text' => "Link [pic](file:{$f['id']})"],
+    ]);
+    Markdown::export($pdo, export_dir());
+    $docParsed = Markdown::parse((string) file_get_contents(export_dir() . '/pages/DocSpec.md'), 'DocSpec');
+    eq('doc', $docParsed['kind']);
+    eq("Intro\n- dash line", $docParsed['text']);
+    $parsed = Markdown::parse((string) file_get_contents(export_dir() . '/pages/Spec.md'), 'Spec', [$f['path'] => $f['id']]);
+    eq('page', $parsed['kind']);
+    eq('Spec', $parsed['title']);
+    eq("Page intro\n- page dash", $parsed['text']);
+    eq("First\n- bullet in body\nid:: literal\n\npara", $parsed['blocks'][0]['text']);
+    eq(true, $parsed['blocks'][0]['collapsed']);
+    eq("Link [pic](file:{$f['id']})", $parsed['blocks'][0]['children'][0]['text']);
+});

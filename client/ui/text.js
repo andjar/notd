@@ -4,6 +4,7 @@
 import DOMPurify from '../vendor/dompurify/purify.js';
 import { toHtml, isPlain, splitStart, HEADING, pageHref, widgets } from '../lib/markdown.js';
 import { api } from '../lib/api.js';
+import { remote } from '../lib/remote.js';
 import { mountQuery } from './query.js';
 
 widgets.set('query', mountQuery);
@@ -11,6 +12,7 @@ widgets.set('query', mountQuery);
 const PURIFY = {
   ADD_ATTR: ['target', 'data-page', 'data-ref', 'data-key', 'data-embed-block', 'data-embed-page', 'loading', 'data-command', 'data-widget', 'data-match', 'data-value'],
   FORBID_TAGS: ['style', 'form', 'textarea', 'select'],
+  FORBID_ATTR: ['style'],
   ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|tel:|#|api\/v1\/file\?id=|[^a-z]|[a-z+.-]+(?:[^a-z+.\-:]|$))/i,
 };
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
@@ -21,7 +23,9 @@ const nodeCache = new Map();
 export function forgetNodes() { nodeCache.clear(); }
 
 function fetchNode(id) {
-  if (!nodeCache.has(id)) nodeCache.set(id, api.node(id).catch(() => null));
+  if (!nodeCache.has(id)) {
+    nodeCache.set(id, api.node(id).catch(() => { nodeCache.delete(id); return null; }));
+  }
   return nodeCache.get(id);
 }
 
@@ -54,8 +58,10 @@ function mountWidget(w, node, depth) {
 
 async function fillRef(a) {
   const r = await fetchNode(a.dataset.ref);
-  if (!r) { a.textContent = '((missing block))'; a.classList.add('broken'); return; }
+  if (!a.isConnected) return;
+  if (!r) { a.textContent = '((missing block))'; a.classList.add('broken'); a.removeAttribute('href'); return; }
   const page = await pageTitle(r.node.page);
+  if (!a.isConnected) return;
   a.textContent = r.node.text.replace(HEADING, '').split('\n')[0] || '(empty block)';
   if (page) a.href = pageHref(page) + '/' + r.node.id;
 }
@@ -71,16 +77,27 @@ async function fillEmbed(el, depth) {
   let blocks;
   if (el.dataset.embedBlock) {
     const r = await fetchNode(el.dataset.embedBlock);
+    if (!el.isConnected) return;
     if (!r) { el.textContent = '(missing block)'; return; }
     root = r.node;
     blocks = [r.node, ...r.descendants];
   } else {
     try {
       const r = await api.page(el.dataset.embedPage);
+      if (!el.isConnected) return;
       root = r.page;
       blocks = r.blocks;
-    } catch { el.textContent = `(no page “${el.dataset.embedPage}”)`; return; }
+    } catch { if (el.isConnected) el.textContent = `(no page “${el.dataset.embedPage}”)`; return; }
   }
+  if (blocks === null) {
+    const a = document.createElement('a');
+    a.href = pageHref(root.title);
+    a.className = 'embed-title';
+    a.textContent = root.title;
+    el.replaceChildren(a, document.createTextNode(' (too large to embed; open to view)'));
+    return;
+  }
+  remote.remember(blocks.filter((b) => b.kind === 'block'));
   const byParent = new Map();
   for (const b of blocks) {
     if (b.id === root.id) continue;
@@ -91,6 +108,7 @@ async function fillEmbed(el, depth) {
     const ul = document.createElement('ul');
     for (const b of byParent.get(parent) ?? []) {
       const li = document.createElement('li');
+      li.dataset.node = b.id;
       const div = document.createElement('div');
       renderText(div, b.text, b, depth + 1);
       li.append(div);
@@ -102,6 +120,7 @@ async function fillEmbed(el, depth) {
   el.replaceChildren();
   if (root.kind === 'block') {
     const head = document.createElement('div');
+    head.dataset.node = root.id;
     renderText(head, root.text, root, depth + 1);
     el.append(head);
   } else {

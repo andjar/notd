@@ -13,7 +13,7 @@ import { showView, el } from './view.js';
 export function mountQuery(host, [, q], { block, depth = 0, renderText, asView = false }) {
   host.classList.add('query');
   if (depth > 1) { host.textContent = '(a query inside a query is not run)'; return; }
-  if (!q) { host.append(el('span', { className: 'query-note', textContent: 'Write a query after {{query, such as tag:project or task:open.' })); return; }
+  if (!q) { host.append(el('span', { className: 'query-note', textContent: 'Write a query after {{query, such as tag:project or has:date.' })); return; }
   host.classList.toggle('as-view', asView);
   const field = /(?:^|\s)group:([^\s:]+)/i.exec(q)?.[1];
   return showView(host, {

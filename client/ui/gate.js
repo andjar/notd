@@ -9,11 +9,12 @@ export function gate(status) {
   host.hidden = false;
   return new Promise((done) => {
     let error = '';
+    let busy = false;
     const draw = () => render(status.passwordSet ? html`
       <form @submit=${submit} aria-label="Log in">
         <h1>notd</h1>
-        <input type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" required autofocus>
-        <button type="submit">Log in</button>
+        <input type="password" name="password" autocomplete="current-password" placeholder="Password" aria-label="Password" ?disabled=${busy} required autofocus>
+        <button type="submit" ?disabled=${busy}>${busy ? 'Logging in…' : 'Log in'}</button>
         ${error ? html`<p class="error" role="alert">${error}</p>` : ''}
       </form>` : html`
       <form aria-label="No password">
@@ -23,12 +24,18 @@ export function gate(status) {
       </form>`, host);
     async function submit(e) {
       e.preventDefault();
+      if (busy) return;
+      const password = new FormData(e.target).get('password');
+      busy = true;
+      error = '';
+      draw();
       try {
-        await api.login(new FormData(e.target).get('password'));
+        await api.login(password);
         host.hidden = true;
         render('', host);
         done();
       } catch (err) {
+        busy = false;
         error = err instanceof ApiError && err.code === 'wrong_password' ? 'Wrong password.' : err.message;
         draw();
       }

@@ -16,14 +16,36 @@ export class Editor {
     this.outline = outline;
     this.editing = null;     // id of the block being edited
     this.startText = '';     // its text when editing began
+    this.savedText = '';     // last checkpointed text on outline.undoStack
+    this.undoTimer = 0;
     const root = view.root;
     root.addEventListener('click', (e) => this.#click(e));
     root.addEventListener('keydown', (e) => this.#key(e));
     root.addEventListener('input', (e) => this.#input(e));
+    root.addEventListener('focusin', (e) => {
+      if (!e.target?.classList?.contains('content')) return;
+      for (const el of root.querySelectorAll('.content[tabindex="0"]')) if (el !== e.target) el.tabIndex = -1;
+      e.target.tabIndex = 0;
+    });
     root.addEventListener('focusout', (e) => this.#blur(e));
   }
 
   get model() { return this.outline.model; }
+
+  /** Commits any unrecorded typing in the current block as an undo step. */
+  checkpoint() {
+    clearTimeout(this.undoTimer);
+    this.undoTimer = 0;
+    const id = this.editing;
+    if (!id) return;
+    const content = this.view.contentOf(id);
+    const cur = content ? readText(content) : this.model.get(id)?.text;
+    if (cur !== undefined && cur !== this.savedText) {
+      this.outline.edit(id, cur);
+      this.outline.recordTextUndo(id, this.savedText);
+      this.savedText = cur;
+    }
+  }
 
   /** Starts editing a block with the caret at a position ('start', 'end' or a number). */
   edit(id, caret = 'end') {
@@ -34,6 +56,7 @@ export class Editor {
     if (this.editing !== id) {
       this.editing = id;
       this.startText = n.text;
+      this.savedText = n.text;
       this.view.element(id).classList.add('editing');
       content.classList.remove('md');
       content.contentEditable = 'plaintext-only';
@@ -41,7 +64,7 @@ export class Editor {
       content.spellcheck = true;
     }
     content.focus({ preventScroll: true });
-    setCaret(content, caret === 'start' ? 0 : caret === 'end' ? content.textContent.length : caret);
+    setCaret(content, caret === 'start' ? 0 : caret === 'end' ? readText(content).length : caret);
     content.scrollIntoView({ block: 'nearest' });
   }
 
@@ -58,6 +81,7 @@ export class Editor {
     const caret = getCaret(content);
     content.textContent = n.text;
     this.startText = n.text;
+    this.savedText = n.text;
     setCaret(content, Math.min(caret, n.text.length));
   }
 
@@ -65,15 +89,18 @@ export class Editor {
   replaceText(id, text) {
     const content = this.view.contentOf(id);
     if (this.editing !== id || !content) return this.outline.edit(id, text, { undoable: true });
+    this.checkpoint();
     content.textContent = text;
     setCaret(content, text.length);
     this.outline.edit(id, text, { undoable: true });
+    this.savedText = text;
   }
 
   /** Stops editing and draws the block's text again. */
   finish() {
     const id = this.editing;
     if (!id) return;
+    this.checkpoint();
     this.editing = null;
     const content = this.view.contentOf(id);
     if (content) {
@@ -101,8 +128,10 @@ export class Editor {
   }
 
   #input(e) {
-    if (!this.editing) return;
+    if (!this.editing || e.isComposing || e.target !== this.view.contentOf(this.editing)) return;
     this.outline.edit(this.editing, readText(e.target));
+    clearTimeout(this.undoTimer);
+    this.undoTimer = setTimeout(() => this.checkpoint(), 600);
   }
 
   #blur(e) {
@@ -113,7 +142,28 @@ export class Editor {
 
   #key(e) {
     const id = this.editing;
-    if (!id || e.isComposing) return;
+    if (e.isComposing) return;
+    if (!id) {
+      const content = e.target?.closest?.('.content');
+      const blockId = content?.closest?.('.block')?.dataset.id;
+      if (!blockId || e.target !== content) return;
+      if ((e.key === 'Enter' || e.key === 'F2') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        e.preventDefault();
+        this.edit(blockId, 'end');
+      } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        const list = this.view.visible();
+        const i = list.findIndex((n) => n.id === blockId);
+        const next = list[i + (e.key === 'ArrowDown' ? 1 : -1)];
+        if (next) { e.preventDefault(); this.view.contentOf(next.id)?.focus(); }
+      } else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        const n = this.model.get(blockId);
+        if (n && this.model.hasChildren(blockId)) {
+          const want = e.key === 'ArrowLeft';
+          if (n.collapsed !== want) { e.preventDefault(); this.outline.setCollapsed(blockId, want); }
+        }
+      }
+      return;
+    }
     const content = this.view.contentOf(id);
     const o = this.outline;
     const m = this.model;
@@ -128,14 +178,14 @@ export class Editor {
 
     if (e.key === 'Enter' && !e.shiftKey && !mod && !e.altKey) {
       return go(() => {
-        o.edit(id, text);
+        this.checkpoint();
         const created = o.split(id, caret, id === this.view.zoom);  // the zoomed block gets a child, not a sibling out of view
         if (created) { this.#settle(id); this.edit(created, 'start'); }
       });
     }
     if (e.key === 'Tab') {
       return go(() => {
-        o.edit(id, text);
+        this.checkpoint();
         if (id === this.view.zoom) return;            // the zoomed block stays where it is
         if (e.shiftKey && this.model.get(id).parent === this.view.zoom) return;
         if (e.shiftKey ? o.outdent(id) : o.indent(id)) this.#refocus(id, caret);
@@ -149,7 +199,8 @@ export class Editor {
     }
     if (e.key === 'Backspace' && caret === 0 && !hasSelection()) {
       return go(() => {
-        o.edit(id, text);
+        this.checkpoint();
+        if (id === this.view.zoom) return;
         if (text === '' && !m.hasChildren(id)) {
           const prev = this.#neighbour(id, -1);
           if (!prev) return;
@@ -159,7 +210,7 @@ export class Editor {
           return;
         }
         if (!this.#neighbour(id, -1)) return;          // nothing above in view (the zoomed block itself)
-        const r = o.mergeUp(id);
+        const r = o.mergeUp(id, this.view.visible());
         if (r) { this.editing = null; this.#settle(r[0]); this.edit(r[0], r[1]); }
       });
     }
@@ -167,14 +218,17 @@ export class Editor {
       const next = this.#neighbour(id, 1);
       if (!next) return;
       return go(() => {
-        o.edit(id, text);
-        this.finish();
-        const r = o.mergeUp(next);
-        if (r) this.edit(r[0], r[1]);
+        this.checkpoint();
+        const r = o.mergeUp(next, this.view.visible());
+        if (r) { this.#settle(id); this.edit(r[0], r[1]); }
       });
     }
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && e.altKey && e.shiftKey) {
-      return go(() => { o.edit(id, text); if (o.shift(id, e.key === 'ArrowUp' ? -1 : 1)) this.#refocus(id, caret); });
+      return go(() => {
+        this.checkpoint();
+        if (id === this.view.zoom) return;
+        if (o.shift(id, e.key === 'ArrowUp' ? -1 : 1)) this.#refocus(id, caret);
+      });
     }
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && mod && !e.shiftKey && !e.altKey) {
       return go(() => o.setCollapsed(id, e.key === 'ArrowUp'));
@@ -189,9 +243,8 @@ export class Editor {
       if (next) go(() => this.edit(next, 'start'));
       return;
     }
-    if (mod && !e.altKey && (e.key === 'z' || e.key === 'Z' || e.key === 'y')) {
-      const redo = e.key === 'y' || e.shiftKey;
-      if (!redo && text !== this.startText) return; // the browser undoes typing first
+    if (mod && !e.altKey && (e.key === 'z' || e.key === 'Z' || e.key === 'y' || e.key === 'Y')) {
+      const redo = e.key === 'y' || e.key === 'Y' || e.shiftKey;
       return go(() => {
         this.finish();
         const touched = redo ? o.redo() : o.undo();
@@ -230,26 +283,82 @@ export function readText(el) {
   return el.lastChild?.nodeName === 'BR' ? out.slice(0, -1) : out;
 }
 
+/** Caret offset in readText(el) coordinates, counting <br> nodes as '\n'. */
 export function getCaret(el) {
   const sel = getSelection();
-  if (!sel.rangeCount || !el.contains(sel.anchorNode)) return 0;
-  const r = document.createRange();
-  r.selectNodeContents(el);
-  r.setEnd(sel.focusNode, sel.focusOffset);
-  return r.toString().length;
+  if (!sel.rangeCount || !el.contains(sel.focusNode)) return 0;
+  let offset = 0;
+  const target = sel.focusNode;
+  const targetOff = sel.focusOffset;
+  if (target === el) {
+    const kids = el.childNodes;
+    const limit = Math.min(targetOff, kids.length);
+    for (let i = 0; i < limit; i++) {
+      const n = kids[i];
+      if (n.nodeName === 'BR') { if (n !== el.lastChild) offset += 1; }
+      else offset += n.textContent.length;
+    }
+    return offset;
+  }
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  let node;
+  while ((node = walker.nextNode())) {
+    if (node === target) return offset + targetOff;
+    if (node.nodeType === Node.TEXT_NODE) offset += node.length;
+    else if (node.nodeName === 'BR' && node !== el.lastChild) offset += 1;
+  }
+  return offset;
 }
 
 export function setCaret(el, offset) {
-  offset = Math.max(0, Math.min(offset, el.textContent.length));
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  let node;
-  let left = offset;
-  while ((node = walker.nextNode())) {
-    if (left <= node.length) break;
-    left -= node.length;
-  }
+  const total = readText(el).length;
+  offset = Math.max(0, Math.min(offset, total));
   const r = document.createRange();
-  if (node) r.setStart(node, left); else r.setStart(el, el.childNodes.length);
+  let left = offset;
+  const kids = [...el.childNodes];
+  for (let i = 0; i < kids.length; i++) {
+    const node = kids[i];
+    if (node.nodeType === Node.TEXT_NODE) {
+      if (left <= node.length) {
+        r.setStart(node, left);
+        r.collapse(true);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        return;
+      }
+      left -= node.length;
+    } else if (node.nodeName === 'BR') {
+      if (left === 0) {
+        r.setStart(el, i);
+        r.collapse(true);
+        const sel = getSelection();
+        sel.removeAllRanges();
+        sel.addRange(r);
+        return;
+      }
+      if (node !== el.lastChild) left -= 1;
+    } else {
+      const len = node.textContent.length;
+      if (left <= len) {
+        const tw = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+        let t;
+        while ((t = tw.nextNode())) {
+          if (left <= t.length) {
+            r.setStart(t, left);
+            r.collapse(true);
+            const sel = getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+            return;
+          }
+          left -= t.length;
+        }
+      }
+      left -= len;
+    }
+  }
+  r.setStart(el, kids.length);
   r.collapse(true);
   const sel = getSelection();
   sel.removeAllRanges();

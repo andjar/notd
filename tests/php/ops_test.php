@@ -138,3 +138,51 @@ cases('malformed operations are refused', [
 test('a batch over the limit is refused', function () {
     eq('bad_request', throws(fn() => Ops::apply(fresh_db(), array_fill(0, OPS_MAX + 1, ['op' => 'x'])), HttpError::class)->codeName);
 });
+
+test('ifClock rejects stale edits with 409 conflict', function () {
+    $pdo = fresh_db();
+    $p = page($pdo);
+    $a = new_id();
+    ops($pdo, ['op' => 'create', 'id' => $a, 'parent' => $p, 'text' => 'v1']);
+    $c1 = Nodes::get($pdo, $a)['clock'];
+    $r = ops($pdo, ['op' => 'edit', 'id' => $a, 'text' => 'v2', 'ifClock' => $c1]);
+    eq('applied', $r['results'][0]['status']);
+    eq('v2', Nodes::get($pdo, $a)['text']);
+    $err = throws(fn() => ops($pdo, ['op' => 'edit', 'id' => $a, 'text' => 'stale', 'ifClock' => $c1]), HttpError::class);
+    eq(409, $err->status);
+    eq('conflict', $err->codeName);
+    eq('v2', Nodes::get($pdo, $a)['text']);
+});
+
+test('Clock rolls over cleanly at 0xffff without producing 5-digit hex', function () {
+    $pdo = fresh_db();
+    $future = str_pad((string) (now_ms() + 60_000), 16, '0', STR_PAD_LEFT);
+    $pdo->prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('clock', ?)")->execute(["$future-ffff"]);
+    $next = Clock::next($pdo);
+    eq(1, preg_match('/^\d{16}-[0-9a-f]{4}$/', $next), $next);
+    ok($next > "$future-ffff", "$next > $future-ffff");
+});
+
+test('moving a subtree across pages emits feed changes for descendants', function () {
+    $pdo = fresh_db();
+    $p1 = page($pdo, 'One');
+    $p2 = page($pdo, 'Two');
+    $a = new_id();
+    $b = new_id();
+    ops($pdo, ['op' => 'create', 'id' => $a, 'parent' => $p1, 'text' => 'parent'], ['op' => 'create', 'id' => $b, 'parent' => $a, 'text' => 'child']);
+    $since = (int) $pdo->query('SELECT MAX(seq) FROM changes')->fetchColumn();
+    ops($pdo, ['op' => 'move', 'id' => $a, 'parent' => $p2]);
+    $feed = Feed::since($pdo, $since)['changes'];
+    $ids = array_column($feed, 'id');
+    ok(in_array($a, $ids, true) && in_array($b, $ids, true), 'both parent and child in feed');
+    eq($p2, Nodes::get($pdo, $b)['page']);
+});
+
+test('file node titles cannot be edited via ops', function () {
+    $pdo = fresh_db();
+    $tmp = tempnam(sys_get_temp_dir(), 'notd-f');
+    file_put_contents($tmp, 'hi');
+    $f = Files::store($pdo, $tmp, 'a.txt');
+    unlink($tmp);
+    eq('bad_request', throws(fn() => ops($pdo, ['op' => 'edit', 'id' => $f['id'], 'title' => 'b.txt']), HttpError::class)->codeName);
+});

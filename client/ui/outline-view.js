@@ -42,6 +42,14 @@ export class OutlineView {
     if (!this.zoom) this.#archivedLine(list, this.model.pageId);
     this.root.replaceChildren(list);
     if (this.zoom) this.els.get(this.zoom)?.classList.add('zoomed');
+    this.#syncTabStop();
+  }
+
+  /** Keeps exactly one visible block content in the Tab order (roving tabindex). */
+  #syncTabStop() {
+    if (this.root.querySelector('.content[tabindex="0"]')) return;
+    const first = this.root.querySelector('.block:not(.archived) > .row > .content') ?? this.root.querySelector('.content');
+    if (first) first.tabIndex = 0;
   }
 
   /** The blocks that can be seen, in order (within the zoomed block when zoomed). */
@@ -71,17 +79,21 @@ export class OutlineView {
           this.#refreshFold(change.oldParent);
         }
         if (change.kind === 'merge' && change.text) this.#refreshContent(change.id);
+        if (change.kind === 'merge' && change.collapsed) this.#refreshFold(change.id);
         break;
       case 'delete':
         this.els.get(change.id)?.remove();
         for (const id of change.removed) this.els.delete(id);
         this.#refreshFold(change.oldParent);
+        this.#syncTabStop();
         break;
     }
     if (m.has(change.id)) this.#refreshFold(m.get(change.id).parent);
     const parent = m.get(change.id)?.parent ?? change.oldParent;
     for (const p of new Set([parent, change.oldParent])) if (p) this.#archivedLine(this.#container(p), p);
-    if (change.kind === 'edit' || change.kind === 'delete' || change.kind === 'merge') this.#refreshView(parent);
+    if (change.kind === 'edit' || change.kind === 'delete' || change.kind === 'move' || change.kind === 'merge') {
+      for (const p of new Set([parent, change.oldParent])) if (p) this.#refreshView(p);
+    }
   }
 
   element(id) { return this.els.get(id) ?? null; }
@@ -106,6 +118,7 @@ export class OutlineView {
     bullet.draggable = false; // dragging is ours (ui/drag.js), not the browser's link drag
     const content = document.createElement('div');
     content.className = 'content';
+    content.tabIndex = -1;
     row.append(toggle, bullet, content);
     const kids = document.createElement('div');
     kids.className = 'children';
@@ -158,7 +171,7 @@ export class OutlineView {
 
   /** At the end of a list of blocks, "3 archived": a button that shows or folds away the archived ones among them. */
   #archivedLine(container, parent) {
-    if (!container) return;
+    if (!container || container.classList.contains('child-view')) return;
     const count = this.model.children(parent).filter((c) => isArchived(c.text)).length;
     let line = container.querySelector(':scope > .archived-line');
     const open = this.model.openArchived.has(parent);
@@ -191,7 +204,8 @@ export class OutlineView {
     const has = this.model.hasChildren(n.id);
     el.classList.toggle('has-children', has);
     el.classList.toggle('collapsed', has && n.collapsed);
-    el.setAttribute('aria-expanded', has ? String(!n.collapsed) : 'false');
+    if (has) el.setAttribute('aria-expanded', String(!n.collapsed));
+    else el.removeAttribute('aria-expanded');
     const toggle = el.querySelector(':scope > .row > .toggle');
     toggle.setAttribute('aria-label', n.collapsed ? 'Show children' : 'Hide children');
     toggle.hidden = !has;
@@ -215,9 +229,18 @@ export class OutlineView {
   #place(id) {
     const n = this.model.get(id);
     if (!n) return;
+    if (this.zoom && !this.model.isInSubtree(this.zoom, id)) {
+      this.els.get(id)?.remove();
+      for (const sid of this.model.subtreeIds(id)) this.els.delete(sid);
+      return; // moved out of view
+    }
+    if (this.els.get(n.parent)?.dataset.view !== undefined) {
+      this.els.get(id)?.remove();
+      for (const sid of this.model.subtreeIds(id)) this.els.delete(sid);
+      this.#refreshView(n.parent);
+      return;
+    }
     const el = this.els.get(id) ?? this.#block(n);
-    if (this.zoom && !this.model.isInSubtree(this.zoom, id)) { el.remove(); return; } // moved out of view
-    if (this.els.get(n.parent)?.dataset.view !== undefined) { el.remove(); this.#refreshView(n.parent); return; }
     const container = id === this.zoom ? this.root.querySelector(':scope > .outline') : this.#container(n.parent);
     if (!container) return;
     const next = this.model.nextSibling(id);

@@ -47,6 +47,12 @@ const near = new IntersectionObserver((entries) => {
   }
 }, { rootMargin: '800px' });
 
+function pruneDisconnected() {
+  for (const host of live) {
+    if (!host.isConnected) { live.delete(host); near.unobserve(host); }
+  }
+}
+
 function refreshAll() {
   clearTimeout(again);
   again = setTimeout(() => {
@@ -59,6 +65,7 @@ function refreshAll() {
 }
 document.addEventListener('notd:changes', refreshAll);
 document.addEventListener('notd:changed-elsewhere', refreshAll);
+document.addEventListener('notd:route', () => queueMicrotask(pruneDisconnected));
 
 export const el = (tag, props = {}, ...children) => {
   const e = Object.assign(document.createElement(tag), props);
@@ -165,18 +172,29 @@ function section(label, nodes, show, fold, tag, href) {
   const notes = nodes.filter((n) => n.kind !== 'page');
   const all = notes.length > 1 && el('button', {
     type: 'button', className: 'view-archive-all', textContent: `Archive all ${notes.length}`,
-    onclick: (e) => { e.preventDefault(); e.stopPropagation(); archiveNotes(notes.map((n) => n.id), true); },
+    onclick: (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (notes.length > 10 && !confirm(`Archive all ${notes.length} notes in “${label}”?`)) return;
+      archiveNotes(notes.map((n) => n.id), true);
+    },
   });
   const h = el(tag, {}, href ? el('a', { href, textContent: label }) : label);
   if (fold !== undefined && nodes.length > fold) {
-    return el('details', { className: 'view-group' }, el('summary', {}, h, el('span', { className: 'view-count', textContent: String(nodes.length) }), all), show(nodes));
+    return el('details', { className: 'view-group' }, el('summary', {}, el(tag, {}, label), el('span', { className: 'view-count', textContent: String(nodes.length) })),
+      href ? el('p', { className: 'view-open-group' }, el('a', { href, textContent: `Open ${label}` })) : null, all, show(nodes));
   }
   return el('section', {}, all, h, show(nodes));          // the button floats on the heading's line, outside the heading
 }
 
 function showWith(fn, nodes, ctx) {
   const box = el('div', { className: 'view-custom' });
-  fn(box, nodes, ctx);
+  try {
+    fn(box, nodes, ctx);
+  } catch (e) {
+    console.error('view.show:', e);
+    box.append(el('p', { className: 'query-note error', textContent: `View failed: ${e.message}` }));
+  }
   return box;
 }
 

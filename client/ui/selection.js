@@ -60,7 +60,11 @@ export class Selection {
   /** Shows which blocks are selected (again after the outline redraws them). */
   mark() {
     const set = new Set(this.ids);
-    for (const el of this.screen.view?.root.querySelectorAll('.block') ?? []) el.classList.toggle('selected', set.has(el.dataset.id));
+    for (const el of this.screen.view?.root.querySelectorAll('.block') ?? []) {
+      const on = set.has(el.dataset.id);
+      el.classList.toggle('selected', on);
+      el.setAttribute('aria-selected', String(on));
+    }
   }
 
   /** The selected blocks that are not under another selected one: what moves, deletes and copies. */
@@ -78,11 +82,12 @@ export class Selection {
     const vis = () => this.screen.view.visible().map((b) => b.id);
     const done = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.key === 'Escape') return done(), this.clear();
+    const zoom = this.screen.view?.zoom ?? null;
     if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && !mod) {
       const dir = e.key === 'ArrowUp' ? -1 : 1;
       if (e.altKey && e.shiftKey) {                          // move them, keeping their order
         done();
-        const tops = this.tops();
+        const tops = this.tops().filter((id) => id !== zoom);
         for (const id of dir < 0 ? tops : [...tops].reverse()) o.shift(id, dir);
         return this.#keep();
       }
@@ -103,16 +108,18 @@ export class Selection {
     }
     if (e.key === 'Backspace' || e.key === 'Delete') {
       done();
+      const tops = this.tops().filter((id) => id !== zoom);
+      if (!tops.length) return;
       const list = vis();
-      const before = list[list.indexOf(this.ids[0]) - 1];
-      for (const id of this.tops()) o.remove(id);          // one microtask: one undo step
+      const before = list[list.indexOf(tops[0]) - 1];
+      for (const id of tops) o.remove(id);          // one microtask: one undo step
       this.clear();
       if (before && this.model.has(before)) this.select(before);
       return;
     }
     if (e.key === 'Tab' && !mod && !e.altKey) {
       done();
-      const tops = this.tops();
+      const tops = this.tops().filter((id) => id !== zoom && (!e.shiftKey || this.model.get(id)?.parent !== zoom));
       for (const id of e.shiftKey ? [...tops].reverse() : tops) e.shiftKey ? o.outdent(id) : o.indent(id);
       return this.#keep();
     }
@@ -138,12 +145,14 @@ export class Selection {
 
   /** The selection for the clipboard: the blocks as an outline, and exactly, as JSON. */
   copy(e, cut) {
-    const trees = blockTrees(this.model, this.tops());
+    const zoom = this.screen.view?.zoom ?? null;
+    const tops = this.tops();
+    const trees = blockTrees(this.model, tops);
     e.clipboardData.setData('text/plain', outlineText(trees));
     e.clipboardData.setData(BLOCKS_TYPE, JSON.stringify(trees));
     e.preventDefault();
     if (cut) {
-      for (const id of this.tops()) this.screen.outline.remove(id);
+      for (const id of tops.filter((x) => x !== zoom)) this.screen.outline.remove(id);
       this.clear();
     }
   }
@@ -151,9 +160,10 @@ export class Selection {
 
 /**
  * Pastes blocks (copied from notd, or a Markdown outline) at the block being edited: into it when it is
- * empty, else after it, as siblings with their children. Returns false for a paste that is not blocks.
+ * empty, else after it, as siblings with their children (or as children when pasting into the zoomed root).
  */
 export function pasteBlocks(screen, e) {
+  if (e.defaultPrevented) return false;
   const id = screen.editor?.editing;
   if (!id) return false;
   let trees = null;
@@ -163,7 +173,8 @@ export function pasteBlocks(screen, e) {
   e.preventDefault();
   const o = screen.outline;
   const here = o.model.get(id);
-  const empty = here.text === '' && !o.model.hasChildren(id);
+  const zoomed = id === screen.view?.zoom;
+  const empty = !zoomed && here.text === '' && !o.model.hasChildren(id);
   screen.editor.finish();
   let last = null;                                   // the last block pasted, in outline order: the caret goes there
   const put = (tree, parent, after) => {
@@ -172,8 +183,9 @@ export function pasteBlocks(screen, e) {
     for (const c of tree.children ?? []) prev = put(c, nid, prev);
     return nid;
   };
-  let after = id;
-  for (const t of trees) after = put(t, here.parent, after);
+  let parent = zoomed ? id : here.parent;
+  let after = zoomed ? null : id;
+  for (const t of trees) after = put(t, parent, after);
   if (empty) o.remove(id);
   screen.editor.edit(last, 'end');
   return true;
@@ -182,7 +194,7 @@ export function pasteBlocks(screen, e) {
 /** Shift+click on a block selects from the block being edited (or where the selection started) to it. */
 export function selectWithShift(screen) {
   const root = screen.view.root;
-  const target = (e) => (e.shiftKey && e.button === 0 && !e.target.closest('a, button, input, [data-command], .widget') ? e.target.closest('.block')?.dataset.id : null);
+  const target = (e) => (e.shiftKey && e.button === 0 && !e.target.closest('a, button, input, [data-command], .widget, .view, .child-view') ? e.target.closest('.block')?.dataset.id : null);
   root.addEventListener('mousedown', (e) => {
     const id = target(e);
     if (!id) return;

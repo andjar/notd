@@ -23,9 +23,26 @@ export async function archiveNotes(ids, on, outline = remote) {
     .map((n) => ({ id: n.id, before: n.text, text: archived(n.text, on) }));
   if (!changes.length) return 0;
   const apply = (list) => (outline === remote ? remote.editMany(list) : list.forEach((c) => outline.edit(c.id, c.text, { undoable: true })));
-  await apply(changes);
+  try {
+    await apply(changes);
+  } catch (e) {
+    notice(`Could not ${on ? 'archive' : 'unarchive'}: ${e.message}`, { error: true });
+    return 0;
+  }
   const what = changes.length === 1 ? `“${firstWords(changes[0].before)}”` : `${changes.length} notes`;
-  notice(`${on ? 'Archived' : 'Unarchived'} ${what}`, { action: { label: 'Undo', run: () => apply(changes.map((c) => ({ id: c.id, text: c.before }))) } });
+  notice(`${on ? 'Archived' : 'Unarchived'} ${what}`, {
+    action: {
+      label: 'Undo',
+      run: async () => {
+        // Toggle only the archived field on the latest text so subsequent edits are never clobbered.
+        const revert = changes.map((c) => {
+          const cur = outline.model.get(c.id);
+          return cur ? { id: c.id, text: archived(cur.text, !on) } : null;
+        }).filter(Boolean);
+        try { await apply(revert); } catch (e) { notice(`Could not undo: ${e.message}`, { error: true }); }
+      },
+    },
+  });
   return changes.length;
 }
 

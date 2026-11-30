@@ -131,3 +131,20 @@ test('values are parameters, never SQL', function () {
     ok(!str_contains($c['where'], 'OR 1=1'), $c['where']);
     eq([], Query::run(library(), "type:\"x' OR 1=1 --\"")['nodes']);
 });
+
+test('created!=, relative dates, UTF-8 group:, and literal archived search work accurately', function () {
+    $pdo = fresh_db();
+    $p = new_id();
+    $today = date('Y-m-d');
+    $soon = date('Y-m-d', strtotime('+3 days'));
+    Ops::apply($pdo, [
+        ['op' => 'create', 'kind' => 'page', 'id' => $p, 'title' => 'QTest'],
+        ['op' => 'create', 'parent' => $p, 'text' => "Active note about archived files {deadline:: $soon}"],
+        ['op' => 'create', 'parent' => $p, 'text' => "Hidden note {archived:: $today}"],
+        ['op' => 'create', 'parent' => $p, 'text' => "Æble {published:: 2026-11-28}"],
+    ]);
+    eq(1, count(Query::run($pdo, 'deadline<=today+7d')['nodes']), 'relative date today+7d');
+    eq(1, count(Query::run($pdo, 'page:QTest "archived"')['nodes']), 'literal word archived does not reveal archived blocks');
+    eq(1, count(Query::run($pdo, 'page:QTest has:archived')['nodes']), 'has:archived reveals archived blocks');
+    eq(2, count(Query::run($pdo, 'page:QTest created!=1999-01-01')['nodes']), 'created!= matches active non-1999 nodes');
+});

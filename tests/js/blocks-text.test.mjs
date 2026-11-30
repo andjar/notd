@@ -30,3 +30,8 @@ test('text that is not an outline', () => {
   assert.equal(parseOutline('Dear Kari,\n- a\n- b'), null);
   assert.equal(parseOutline('plain\ntext'), null);
 });
+
+test('code fences inside multiline blocks survive round-trip with indentation', () => {
+  const code = [{ text: 'Example\n```js\n  if (a) {\n    - not a bullet\n  }\n```', children: [] }, { text: 'After', children: [] }];
+  assert.deepEqual(parseOutline(outlineText(code)), code);
+});

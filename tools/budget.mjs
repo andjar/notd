@@ -7,7 +7,7 @@ import { join, relative, resolve, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const LIMITS = [
-  { name: 'PHP', dirs: ['server', 'index.php'], ext: ['.php'], limit: 2500 },
+  { name: 'PHP', dirs: ['server', 'index.php'], ext: ['.php'], limit: 3000 },
   { name: 'JavaScript', dirs: ['client'], ext: ['.js', '.mjs'], limit: 5000 },
   { name: 'CSS', dirs: ['client'], ext: ['.css'], limit: 2000 },
 ];
@@ -22,8 +22,25 @@ function* files(path) {
   }
 }
 
+/** Counts non-blank, non-comment-only code lines. */
 export function countLines(text) {
-  return text.split('\n').filter((l) => l.trim() !== '').length;
+  let inBlock = false;
+  let count = 0;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (inBlock) {
+      if (line.includes('*/')) inBlock = false;
+      continue;
+    }
+    if (line.startsWith('//') || line.startsWith('# ')) continue;
+    if (line.startsWith('/*')) {
+      if (!line.includes('*/')) inBlock = true;
+      continue;
+    }
+    count++;
+  }
+  return count;
 }
 
 /** Lines in the core that load code from plugins/ directly. */

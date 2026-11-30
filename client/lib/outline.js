@@ -12,6 +12,7 @@
 // block is not recorded here: the browser undoes text while a block is edited.
 
 import { OutlineModel, viewOf } from './model.js';
+import { isArchived } from './fields.js';
 import { newId } from './keys.js';
 
 const UNDO_LIMIT = 200;
@@ -35,6 +36,7 @@ export class Outline {
     this.model.load(page.id, blocks);
     this.undoStack.length = 0;
     this.redoStack.length = 0;
+    this.recording = null;
     // Unsent changes from before a reload are applied on top of what the server sent.
     for (const op of this.outbox.pending()) {
       const here = op.op === 'create' ? op.parent === page.id || this.model.has(op.parent) : this.model.has(op.id);
@@ -50,11 +52,20 @@ export class Outline {
     return this.#commit(op) ? id : null;
   }
 
-  /** Changes a block's text. Typing is not an undo step; pass undoable for changes made for the user. */
+  /** Changes a block's text. Records an undo step when undoable is true, and attaches ifClock for conflict detection. */
   edit(id, text, { undoable = false } = {}) {
     const n = this.model.get(id);
     if (!n || n.text === text) return false;
-    return !!this.#commit({ op: 'edit', id, text }, undoable);
+    const op = { op: 'edit', id, text };
+    if (n.clock && !this.outbox.hasPending(id, ['create', 'edit'])) op.ifClock = n.clock;
+    return !!this.#commit(op, undoable);
+  }
+
+  /** Explicitly records an undo snapshot reverting block id to prevText (used by Editor for unified typing undo). */
+  recordTextUndo(id, prevText) {
+    const n = this.model.get(id);
+    if (!n || n.text === prevText || this.replaying) return;
+    this.#record([{ op: 'edit', id, text: prevText }]);
   }
 
   move(id, parent, after = null) {
@@ -107,21 +118,24 @@ export class Outline {
     const before = n.text.slice(0, at);
     const after = n.text.slice(at);
     this.edit(id, before, { undoable: true });
-    // A block with visible children gets the new block as its first child, like every outliner.
-    if (asChild || (this.model.hasChildren(id) && !n.collapsed && viewOf(n.text) === null)) return this.create({ parent: id, after: null, text: after });
+    // A block with visible (non-archived) children gets the new block as its first child, like every outliner.
+    const hasVisible = this.model.children(id).some((c) => !isArchived(c.text) || this.model.openArchived.has(id));
+    if (asChild || (hasVisible && !n.collapsed && viewOf(n.text) === null)) return this.create({ parent: id, after: null, text: after });
     return this.create({ parent: n.parent, after: id, text: after });
   }
 
   /** Joins a block onto the visible block above it; its children follow. Returns [target id, caret position]. */
-  mergeUp(id) {
-    const vis = this.model.visible();
+  mergeUp(id, vis = this.model.visible()) {
     const i = vis.findIndex((b) => b.id === id);
     if (i <= 0) return null;
     const target = vis[i - 1];
     const n = this.model.get(id);
+    if (!n) return null;
     const at = target.text.length;
+    const kids = this.model.children(id);
+    if (kids.length && target.collapsed) this.setCollapsed(target.id, false);
     let after = this.model.children(target.id).at(-1)?.id ?? null;
-    for (const c of this.model.children(id)) {
+    for (const c of kids) {
       this.move(c.id, target.id, after);
       after = c.id;
     }
@@ -132,8 +146,18 @@ export class Outline {
 
   // -------------------------------------------------------------- undo/redo
 
-  undo() { return this.#step(this.undoStack, this.redoStack); }
-  redo() { return this.#step(this.redoStack, this.undoStack); }
+  undo() { this.#flushRecording(); return this.#step(this.undoStack, this.redoStack); }
+  redo() { this.#flushRecording(); return this.#step(this.redoStack, this.undoStack); }
+
+  #flushRecording() {
+    if (!this.recording) return;
+    if (this.recording.length) {
+      this.undoStack.push(this.recording);
+      if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
+      this.redoStack.length = 0;
+    }
+    this.recording = null;
+  }
 
   /** The operations that reverse op, worked out from the model before op is applied. */
   #invert(op) {
@@ -164,12 +188,7 @@ export class Outline {
   #record(inverse) {
     if (!this.recording) {
       this.recording = [];
-      queueMicrotask(() => {
-        this.undoStack.push(this.recording);
-        if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
-        this.redoStack.length = 0;
-        this.recording = null;
-      });
+      queueMicrotask(() => this.#flushRecording());
     }
     this.recording.unshift(...inverse);
   }
@@ -233,7 +252,7 @@ export class Outline {
     }
     const pending = (kinds) => this.outbox.hasPending(node.id, kinds);
     const change = this.model.merge(node, { keepStructure: pending(['create', 'move']), keepText: pending(['create', 'edit']), keepCollapsed: pending(['collapse']) });
-    if (change && (change.kind !== 'merge' || change.structural || change.text)) this.onChange(change);
+    if (change && (change.kind !== 'merge' || change.structural || change.text || change.collapsed)) this.onChange(change);
     return change;
   }
 }

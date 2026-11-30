@@ -6,6 +6,7 @@
 // files get a new block at the end.
 
 import { api } from '../lib/api.js';
+import { newId } from '../lib/keys.js';
 import { notice } from '../lib/notice.js';
 import { readText, getCaret } from './editor.js';
 
@@ -31,7 +32,7 @@ const takes = (h, method, value) => { try { return typeof h[method] === 'functio
 
 /** The Markdown that links an uploaded file node, under the name it was uploaded with (the same content may have come before under another). */
 export function fileLink(node, name = node.title) {
-  name = String(name || 'file').replace(/[[\]\n]/g, '');
+  name = String(name || 'file').replace(/[[\]\r\n\\`*_<>]/g, '');
   return `${String(node.mime ?? '').startsWith('image/') ? '!' : ''}[${name}](file:${node.id})`;
 }
 
@@ -102,8 +103,9 @@ export function pickFiles() {
  * Pasting and dropping files on one page screen. screen: { root, outline, editor, page }.
  * A paste with files and no text uploads them into the block being edited.
  */
-export function acceptFiles(screen) {
+export function acceptFiles(screen, signal) {
   const root = screen.root;
+  const opts = signal ? { signal } : undefined;
   let over = null;
   const mark = (el) => { if (over !== el) { over?.classList.remove('drop-target'); over = el; over?.classList.add('drop-target'); } };
   const onto = (e) => e.target.closest('.block')?.dataset.id ?? e.target.closest('.view [data-node]')?.dataset.node ?? null;   // a block, or a note in a view
@@ -129,14 +131,14 @@ export function acceptFiles(screen) {
     e.preventDefault();
     const links = await upload(files, { block: id, page: screen.page });
     if (links.length) insertIntoBlock(screen.editor, id, links.join(' '));
-  });
+  }, opts);
   root.addEventListener('dragover', (e) => {
     if (!hasFiles(e) || !screen.page) return;
     e.preventDefault();
     e.dataTransfer.dropEffect = 'copy';
     mark(e.target.closest('.block')?.querySelector(':scope > .row') ?? e.target.closest('.view [data-node]') ?? root);
-  });
-  root.addEventListener('dragleave', (e) => { if (!root.contains(e.relatedTarget)) mark(null); });
+  }, opts);
+  root.addEventListener('dragleave', (e) => { if (!root.contains(e.relatedTarget)) mark(null); }, opts);
   root.addEventListener('drop', async (e) => {
     if (!hasFiles(e) || !screen.page) return;
     e.preventDefault();
@@ -144,9 +146,16 @@ export function acceptFiles(screen) {
     const files = [...e.dataTransfer.files];
     const target = onto(e);
     const links = await upload(files, { block: target, page: screen.page });
-    if (!links.length) return;
+    if (!links.length || !screen.page) return;
     if (target && screen.outline.model.has(target)) { insertIntoBlock(screen.editor, target, links.join(' ')); return; }
+    if (screen.bodied || screen.big) {
+      try {
+        await api.ops([{ op: 'create', id: newId(), parent: target || screen.page.id, text: links.join(' ') }]);
+        window.notd?.feed?.poll();
+      } catch (err) { notice(err.message, { error: true }); }
+      return;
+    }
     const last = screen.outline.model.children(screen.page.id).at(-1);
     screen.outline.create({ parent: screen.page.id, after: last?.id ?? null, text: links.join(' ') });
-  });
+  }, opts);
 }

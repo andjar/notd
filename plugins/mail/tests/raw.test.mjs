@@ -14,5 +14,6 @@ test('a raw message pasted from "Show original" is mail; ordinary text is not', 
   assert.equal(looksLikeMail('Meeting notes\nFrom: Kari\nDate: today\n\nStuff'), false, 'does not open with headers');
   assert.equal(looksLikeMail('From: Kari\nDate: Friday\nWe met and talked\n\nmore'), false, 'a line that is no header');
   assert.equal(looksLikeMail('From: a@b.c\nDate: Fri, 27 Nov 2026'), false, 'no blank line, no body');
+  assert.equal(looksLikeMail('From: Alice\nSubject: Hi\nDate: tomorrow\n\nOrdinary note'), false, 'not an email From/Date');
   assert.equal(looksLikeMail(''), false);
 });

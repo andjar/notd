@@ -79,8 +79,10 @@ exit($failed ? 1 : 0);
 /** The line in the test file (or, failing that, the deepest frame) where the test failed. */
 function failureLocation(Throwable $e, string $testFile): string
 {
+    $norm = str_replace('\\', '/', realpath($testFile) ?: $testFile);
     foreach ([['file' => $e->getFile(), 'line' => $e->getLine()], ...$e->getTrace()] as $frame) {
-        if (($frame['file'] ?? null) === $testFile) {
+        $f = isset($frame['file']) ? str_replace('\\', '/', realpath($frame['file']) ?: $frame['file']) : null;
+        if ($f === $norm) {
             return basename($testFile) . ':' . $frame['line'];
         }
     }

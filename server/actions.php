@@ -22,8 +22,15 @@ final class Actions
     private static array $list = [];
     private static int $depth = 0;
     private static int $runs = 0;
+    private static int $sp = 0;
     /** @var list<string> problems seen in this request, for tests and the log */
     public static array $problems = [];
+
+    /** Resets per-request action counter (useful in long-running CLI imports). */
+    public static function resetBudget(): void
+    {
+        self::$runs = 0;
+    }
 
     /** Reads every action file; called once per request after plugins are loaded. */
     public static function load(array $dirs): void
@@ -58,7 +65,7 @@ final class Actions
             self::problem("stopped after $op on $id: actions kept causing each other (more than " . ACTIONS_DEPTH . ' deep)');
             return;
         }
-        $node = $event === 'deleted' ? ['id' => $id] : Nodes::get($pdo, $id);
+        $node = Nodes::get($pdo, $id) ?? ($event === 'deleted' ? ['id' => $id] : null);
         if ($node === null) {
             return;
         }
@@ -66,17 +73,31 @@ final class Actions
             if ($a['on'] !== $event && !($a['on'] === 'saved' && $event !== 'deleted')) {
                 continue;
             }
-            if (++self::$runs > ACTIONS_PER_REQUEST) {
-                self::problem('stopped: more than ' . ACTIONS_PER_REQUEST . ' action runs in one request');
-                return;
-            }
             self::$depth++;
+            $spName = 'notd_act_' . (++self::$sp);
+            $startedSp = false;
             try {
-                if ($a['match'] === null || $event === 'deleted' || self::matches($pdo, $a['match'], $id)) {
-                    ($a['do'])($node, new self($pdo));
-                    $node = Nodes::get($pdo, $id) ?? $node; // the next action sees what this one did
+                if ($a['match'] !== null && !self::matches($pdo, $a['match'], $id)) {
+                    continue;
                 }
+                if (++self::$runs > ACTIONS_PER_REQUEST) {
+                    self::problem('stopped: more than ' . ACTIONS_PER_REQUEST . ' action runs in one request');
+                    return;
+                }
+                $pdo->exec("SAVEPOINT $spName");
+                $startedSp = true;
+                ($a['do'])($node, new self($pdo));
+                $pdo->exec("RELEASE SAVEPOINT $spName");
+                $node = Nodes::get($pdo, $id) ?? $node; // the next action sees what this one did
             } catch (Throwable $e) {
+                if ($startedSp) {
+                    try {
+                        $pdo->exec("ROLLBACK TO SAVEPOINT $spName");
+                        $pdo->exec("RELEASE SAVEPOINT $spName");
+                    } catch (Throwable) {
+                        // savepoint already rolled back
+                    }
+                }
                 self::problem("{$a['name']}: " . $e->getMessage());
             } finally {
                 self::$depth--;
@@ -123,17 +144,39 @@ final class Actions
         $this->edit($node['id'], $nl === false ? rtrim($text) . " $mark" : rtrim(substr($text, 0, $nl)) . " $mark" . substr($text, $nl));
     }
 
-    /** Sets {key:: value} in the block's text (adds it to the first line, or replaces it). */
+    /** Sets {key:: value} in the block's text (adds it to the first line, or replaces it outside code). */
     public function setField(array $node, string $key, string $value): void
     {
         $text = Nodes::get($this->pdo, $node['id'])['text'] ?? '';
+        $cleanValue = trim(str_replace(['}', "\r", "\n"], [')', ' ', ' '], $value));
         $re = '/\{' . preg_quote($key, '/') . '::[^}\n]*\}/i';
-        $field = '{' . $key . ':: ' . $value . '}';
-        if (preg_match($re, $text)) {
-            $next = (string) preg_replace($re, $field, $text, 1);
-        } else {
+        $field = '{' . $key . ':: ' . $cleanValue . '}';
+        $replaced = false;
+        // Skip fenced code blocks and inline code spans while looking for an existing field.
+        $codeRe = '/^(```|~~~)[^\n]*\n.*?(?:^\1[ \t]*\r?$|\z)|(`+)(?!`).*?(?<!`)\2(?!`)/ms';
+        $next = '';
+        $pos = 0;
+        if (preg_match_all($codeRe, $text, $matches, PREG_OFFSET_CAPTURE)) {
+            foreach ($matches[0] as [$code, $at]) {
+                $seg = substr($text, $pos, $at - $pos);
+                if (!$replaced && preg_match($re, $seg)) {
+                    $seg = (string) preg_replace_callback($re, fn() => $field, $seg, 1);
+                    $replaced = true;
+                }
+                $next .= $seg . $code;
+                $pos = $at + strlen($code);
+            }
+        }
+        $tail = substr($text, $pos);
+        if (!$replaced && preg_match($re, $tail)) {
+            $tail = (string) preg_replace_callback($re, fn() => $field, $tail, 1);
+            $replaced = true;
+        }
+        $next .= $tail;
+        if (!$replaced) {
             $nl = strpos($text, "\n");
-            $next = $nl === false ? rtrim($text) . " $field" : rtrim(substr($text, 0, $nl)) . " $field" . substr($text, $nl);
+            $first = $nl === false ? rtrim($text) : rtrim(substr($text, 0, $nl));
+            $next = ($first === '' ? $field : "$first $field") . ($nl === false ? '' : substr($text, $nl));
         }
         if ($next !== $text) {
             $this->edit($node['id'], $next);

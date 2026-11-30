@@ -67,13 +67,27 @@ final class Mail
             }
         }
         $warnings = [];
-        self::note($pdo, $ops, $warnings, $m, $id, $parent, $fields, 0);
-        Ops::apply($pdo, $ops);
+        $newFiles = [];
+        self::note($pdo, $ops, $warnings, $newFiles, $m, $id, $parent, $fields, 0);
+        try {
+            Ops::apply($pdo, $ops);
+        } catch (Throwable $e) {
+            foreach ($newFiles as $f) {
+                try {
+                    Ops::apply($pdo, [['op' => 'delete', 'id' => $f['id']]]);
+                } catch (Throwable) {
+                }
+                if (isset($f['path'])) {
+                    @unlink(Config::dataDir() . '/' . $f['path']);
+                }
+            }
+            throw $e;
+        }
         return ['id' => $id, 'page' => $title, 'subject' => $subject, 'added' => true, 'warnings' => $warnings];
     }
 
     /** The ops for one message: its block, and under it the header and text, the attachments, and attached e-mails. */
-    private static function note(PDO $pdo, array &$ops, array &$warnings, array $m, string $id, string $parent, array $extra, int $depth): void
+    private static function note(PDO $pdo, array &$ops, array &$warnings, array &$newFiles, array $m, string $id, string $parent, array $extra, int $depth): void
     {
         $when = self::when($m['date']);
         $fields = array_filter([
@@ -82,25 +96,32 @@ final class Mail
             ...array_map(fn($k, $v) => '{' . $k . ':: ' . self::field((string) $v) . '}', array_keys($extra), $extra),
         ]);
         $ops[] = ['op' => 'create', 'id' => $id, 'parent' => $parent, 'collapsed' => true,       // "Email: " so no subject starts a heading or a task
-            'text' => self::label($m['class'] ?? 'IPM.Note', $depth) . ': ' . self::line(self::subject($m)) . ($depth === 0 ? ' #mail' : '')
+            'text' => self::label($m['class'] ?? 'IPM.Note', $depth) . ': ' . self::safeText(self::line(self::subject($m))) . ($depth === 0 ? ' #mail' : '')
                 . ($fields ? "\n" . implode(' ', $fields) : '')];
 
         $head = array_filter([
-            $m['from'] ? '**From:** ' . self::person($m['from']) : '',
-            $m['to'] ? '**To:** ' . implode(', ', array_map([self::class, 'person'], $m['to'])) : '',
-            $m['cc'] ? '**Cc:** ' . implode(', ', array_map([self::class, 'person'], $m['cc'])) : '',
+            $m['from'] ? '**From:** ' . self::safeText(self::person($m['from'])) : '',
+            $m['to'] ? '**To:** ' . self::safeText(implode(', ', array_map([self::class, 'person'], $m['to']))) : '',
+            $m['cc'] ? '**Cc:** ' . self::safeText(implode(', ', array_map([self::class, 'person'], $m['cc']))) : '',
             $when ? "**Date:** $when" : '',
         ]);
-        $ops[] = ['op' => 'create', 'id' => self::id("$id/text"), 'parent' => $id, 'text' => trim(implode("\n", $head) . "\n\n" . $m['text'])];
+        $ops[] = ['op' => 'create', 'id' => self::id("$id/text"), 'parent' => $id, 'text' => trim(implode("\n", $head) . "\n\n" . self::safeText($m['text']))];
 
         $links = [];
         $missed = [];
+        $hasFile = $pdo->prepare('SELECT 1 FROM files WHERE sha256 = ?');
         foreach ($m['attachments'] as $a) {
             $tmp = tempnam(sys_get_temp_dir(), 'notd-mail');
             file_put_contents($tmp, $a['data']);
             try {
+                $sha = hash('sha256', $a['data']);
+                $hasFile->execute([$sha]);
+                $existed = $hasFile->fetchColumn() !== false;
                 $file = Files::store($pdo, $tmp, $a['name']);
-                $name = str_replace(['[', ']'], '', $a['name']);
+                if (!$existed) {
+                    $newFiles[] = $file;
+                }
+                $name = str_replace(['[', ']'], '', (string) ($file['title'] ?? $a['name']));
                 $links[] = (str_starts_with((string) ($file['mime'] ?? ''), 'image/') ? '!' : '') . "[$name](file:{$file['id']})";
             } catch (HttpError $e) {
                 $missed[] = "{$a['name']}: {$e->getMessage()}";
@@ -114,7 +135,7 @@ final class Mail
         }
         array_push($warnings, ...$missed);
         foreach ($m['embedded'] ?? [] as $i => $inner) {
-            self::note($pdo, $ops, $warnings, $inner, self::id("$id/$i"), $id, [], $depth + 1);
+            self::note($pdo, $ops, $warnings, $newFiles, $inner, self::id("$id/$i"), $id, [], $depth + 1);
         }
     }
 
@@ -152,7 +173,7 @@ final class Mail
             return '';
         }
         try {
-            $at = new DateTimeImmutable(preg_replace('/\s*\([^)]*\)\s*$/', '', $date) ?? $date);
+            $at = new DateTimeImmutable(trim(preg_replace('/\s*\([^)]*\)/', '', $date) ?? $date));
             return $at->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i');
         } catch (Exception) {
             return '';
@@ -172,6 +193,12 @@ final class Mail
     private static function line(string $s): string
     {
         return trim(str_replace(["\r", "\n"], ' ', $s));
+    }
+
+    /** Neutralizes notd field/widget syntax ({key::val}, {{...}}) in untrusted email text. */
+    private static function safeText(string $s): string
+    {
+        return preg_replace('/\{(?=[A-Za-z0-9_.-]+::|\{)/', '(', str_replace('}}', '))', $s)) ?? $s;
     }
 
     /** A field value: no closing brace and no line break. */

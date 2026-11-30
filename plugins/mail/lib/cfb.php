@@ -43,12 +43,18 @@ final class Cfb
         $this->cutoff = $f['cutoff'];
 
         // The FAT: its sectors are listed in the header (109) and then in a chain of DIFAT sectors.
+        $maxSectors = intdiv(strlen($data), $this->sectorSize) + 1;
+        if ($f['fatSectors'] > $maxSectors || $f['difatSectors'] > $maxSectors) {
+            throw new RuntimeException('This .msg file is damaged (its sector count exceeds the file size).');
+        }
         $fatSectors = array_slice(array_values(unpack('V109', $data, 76)), 0, $f['fatSectors']);
-        $per = $this->sectorSize / 4;
+        $per = (int) ($this->sectorSize / 4);
+        $seenDifat = [];
         for ($s = $f['difatStart'], $n = 0; $s <= self::LAST && count($fatSectors) < $f['fatSectors']; $n++) {
-            if ($n > $f['difatSectors']) {
+            if ($n > $f['difatSectors'] || isset($seenDifat[$s])) {
                 throw new RuntimeException('This .msg file is damaged (its sector table loops).');
             }
+            $seenDifat[$s] = true;
             $list = array_values(unpack("V$per", $this->sector($s)));
             $s = array_pop($list);
             array_push($fatSectors, ...$list);
@@ -61,18 +67,19 @@ final class Cfb
         }
 
         $dir = $this->read($f['dirStart'], $this->fat, $this->sectorSize, fn($s) => $this->sector($s));
+        $v4 = $h['major'] >= 4;
         for ($i = 0; $i + 128 <= strlen($dir); $i += 128) {
             $e = unpack('vlen/Ctype/Ccolor/Vleft/Vright/Vchild', $dir, $i + 64);
-            $start = unpack('Vstart/Vsize', $dir, $i + 116);
+            $start = unpack($v4 ? 'Vstart/Psize' : 'Vstart/Vsize', $dir, $i + 116);
             $name = $e['len'] >= 2 ? mb_convert_encoding(substr($dir, $i, min(64, $e['len']) - 2), 'UTF-8', 'UTF-16LE') : '';
             $this->entries[] = ['name' => $name, 'type' => $e['type'], 'left' => $e['left'], 'right' => $e['right'],
-                'child' => $e['child'], 'start' => $start['start'], 'size' => $start['size']];
+                'child' => $e['child'], 'start' => $start['start'], 'size' => max(0, (int) $start['size'])];
         }
         if (($this->entries[0]['type'] ?? 0) !== 5) {
             throw new RuntimeException('This .msg file is damaged (it has no root storage).');
         }
         $root = $this->entries[0];
-        $this->miniStream = substr($this->read($root['start'], $this->fat, $this->sectorSize, fn($s) => $this->sector($s)), 0, $root['size']);
+        $this->miniStream = $root['size'] === 0 ? '' : substr($this->read($root['start'], $this->fat, $this->sectorSize, fn($s) => $this->sector($s)), 0, $root['size']);
     }
 
     /** The entries in a storage (0 is the root): [upper-case name => entry number]. */
@@ -106,8 +113,17 @@ final class Cfb
         if ($e === null || $e['type'] !== self::STREAM) {
             throw new RuntimeException('This .msg file is damaged (a stream is missing).');
         }
+        if ($e['size'] === 0) {
+            return '';
+        }
         if ($e['size'] < $this->cutoff) {
-            $bytes = $this->read($e['start'], $this->miniFat, $this->miniSize, fn($s) => substr($this->miniStream, $s * $this->miniSize, $this->miniSize));
+            $bytes = $this->read($e['start'], $this->miniFat, $this->miniSize, function (int $s): string {
+                $at = $s * $this->miniSize;
+                if ($s < 0 || $at >= strlen($this->miniStream)) {
+                    throw new RuntimeException('This .msg file is damaged (a mini-sector lies outside it).');
+                }
+                return substr($this->miniStream, $at, $this->miniSize);
+            });
         } else {
             $bytes = $this->read($e['start'], $this->fat, $this->sectorSize, fn($s) => $this->sector($s));
         }
@@ -118,7 +134,7 @@ final class Cfb
     private function sector(int $s): string
     {
         $at = ($s + 1) * $this->sectorSize;
-        if ($s > self::LAST || $at + $this->sectorSize > strlen($this->data) + $this->sectorSize) {
+        if ($s < 0 || $s > self::LAST || $at >= strlen($this->data)) {
             throw new RuntimeException('This .msg file is damaged (a sector lies outside it).');
         }
         return str_pad(substr($this->data, $at, $this->sectorSize), $this->sectorSize, "\0");
@@ -128,11 +144,12 @@ final class Cfb
     private function read(int $start, array $table, int $size, callable $get): string
     {
         $out = '';
-        $count = 0;
+        $seen = [];
         for ($s = $start; $s <= self::LAST; $s = $table[$s] ?? self::NONE) {
-            if (++$count > count($table) + 1) {
+            if (isset($seen[$s])) {
                 throw new RuntimeException('This .msg file is damaged (a chain of sectors loops).');
             }
+            $seen[$s] = true;
             $out .= $get($s);
         }
         return $out;

@@ -30,6 +30,8 @@ test('invalid keys and reversed bounds are refused', () => {
   assert.throws(() => keyBetween('a1', 'a0'), /a1 >= a0/);
   assert.throws(() => keyBetween('a1', 'a1'));
   assert.throws(() => keyBetween('bad!', null), /invalid/);
+  assert.deepEqual(keysBetween(null, null, 0), []);
+  assert.deepEqual(keysBetween('a0', 'a1', -2), []);
 });
 
 test('newId makes version 7 UUIDs that sort by time', () => {

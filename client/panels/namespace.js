@@ -15,7 +15,8 @@ export function parentsPanel() {
     id: 'parents', slot: 'page.header', order: 5,
     when: (ctx) => title(ctx).includes('/') && !title(ctx).toLowerCase().startsWith('notd/'),
     render(el, ctx) {
-      const parts = title(ctx).split('/').slice(0, -1);
+      const parts = title(ctx).split('/').filter(Boolean).slice(0, -1);
+      if (!parts.length) { render('', el); return; }
       const links = parts.map((p, i) => html`<a href=${pageLink(parts.slice(0, i + 1).join('/'))}>${p}</a>`);
       render(html`<nav class="parents" aria-label="Pages this page is under">${links.map((a, i) => html`${i ? ' / ' : ''}${a}`)} /</nav>`, el);
     },

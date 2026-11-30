@@ -29,7 +29,7 @@ final class Ops
                     throw new HttpError($e->status, $e->codeName, "Operation $i: " . $e->getMessage());
                 }
             }
-            return ['results' => $results, 'seq' => self::lastSeq($pdo)];
+            return ['results' => $results, 'seq' => self::lastSeq($pdo), 'clock' => Clock::$last];
         });
     }
 
@@ -80,8 +80,11 @@ final class Ops
         } else {
             throw new HttpError(400, 'bad_request', "nodes of kind \"$kind\" cannot be created with an operation.");
         }
-        if (!empty($op['collapsed'])) {
-            $pdo->prepare('UPDATE nodes SET collapsed = 1 WHERE id = ?')->execute([$node['id']]);
+        if (array_key_exists('collapsed', $op)) {
+            fail_if(!is_bool($op['collapsed']), 400, 'bad_request', '"collapsed" must be true or false.');
+            if ($op['collapsed']) {
+                $pdo->prepare('UPDATE nodes SET collapsed = 1 WHERE id = ?')->execute([$node['id']]);
+            }
         }
         self::changed($pdo, 'create', $node['id']);
         return $node['id'];
@@ -91,8 +94,14 @@ final class Ops
     {
         $node = self::existing($pdo, self::str($op, 'id'));
         fail_if(!array_key_exists('text', $op) && !array_key_exists('title', $op), 400, 'bad_request', 'an edit needs "text" or "title".');
+        if (array_key_exists('ifClock', $op) && $op['ifClock'] !== null) {
+            $expected = self::str($op, 'ifClock');
+            if ($node['clock'] !== '' && $node['clock'] !== $expected) {
+                throw new HttpError(409, 'conflict', "Node {$node['id']} was changed elsewhere.");
+            }
+        }
         if (array_key_exists('title', $op)) {
-            fail_if(!isset($node['title']), 400, 'bad_request', 'only pages have a title.');
+            fail_if(!in_array($node['kind'], ['page', 'doc'], true), 400, 'bad_request', 'only pages have a title.');
             $title = clean_title(self::str($op, 'title'));
             $other = Nodes::byTitle($pdo, $title);
             if ($other !== null && $other['id'] !== $node['id']) {
@@ -119,12 +128,19 @@ final class Ops
         fail_if($st->fetchColumn(), 409, 'cycle', 'a block cannot move into itself or its own children.');
         $sort = self::sortKey($pdo, $op, $parent['id'], $node['id']);
         $pdo->prepare('UPDATE nodes SET parent_id = ?, sort_key = ? WHERE id = ?')->execute([$parent['id'], $sort, $node['id']]);
+        $movedSubs = [];
         if ($parent['page'] !== $node['page']) {
-            foreach (self::subtree($pdo, $node['id']) as $sub) {
-                $pdo->prepare('UPDATE nodes SET page_id = ? WHERE id = ?')->execute([$parent['page'], $sub]);
+            $subIds = self::subtree($pdo, $node['id']);
+            foreach (array_chunk($subIds, 500) as $chunk) {
+                $marks = implode(',', array_fill(0, count($chunk), '?'));
+                $pdo->prepare("UPDATE nodes SET page_id = ? WHERE id IN ($marks)")->execute([$parent['page'], ...$chunk]);
             }
+            $movedSubs = array_slice($subIds, 1);
         }
         self::changed($pdo, 'move', $node['id']);
+        foreach ($movedSubs as $sub) {
+            self::changed($pdo, 'move', $sub);
+        }
         return $node['id'];
     }
 
@@ -135,8 +151,11 @@ final class Ops
         foreach (array_reverse($ids) as $sub) {
             self::changed($pdo, 'delete', $sub, false);
         }
-        $marks = implode(',', array_fill(0, count($ids), '?'));
-        $pdo->prepare("DELETE FROM nodes WHERE id IN ($marks)")->execute($ids);
+        // Delete leaves before parents in chunks to respect foreign keys and SQLITE_MAX_VARIABLE_NUMBER.
+        foreach (array_chunk(array_reverse($ids), 500) as $chunk) {
+            $marks = implode(',', array_fill(0, count($chunk), '?'));
+            $pdo->prepare("DELETE FROM nodes WHERE id IN ($marks)")->execute($chunk);
+        }
         return $node['id'];
     }
 
@@ -218,14 +237,25 @@ final class Ops
  */
 final class Clock
 {
+    public static string $last = '';
+
     public static function next(PDO $pdo): string
     {
         $last = (string) ($pdo->query("SELECT value FROM meta WHERE key = 'clock'")->fetchColumn() ?: '');
         [$lastMs, $lastCount] = $last === '' ? [0, 0] : [(int) substr($last, 0, 16), hexdec(substr($last, 17))];
         $ms = now_ms();
-        [$ms, $count] = $ms > $lastMs ? [$ms, 0] : [$lastMs, $lastCount + 1];
+        if ($ms > $lastMs) {
+            $count = 0;
+        } elseif ($lastCount >= 0xFFFF) {
+            $ms = $lastMs + 1;
+            $count = 0;
+        } else {
+            $ms = $lastMs;
+            $count = $lastCount + 1;
+        }
         $clock = sprintf('%016d-%04x', $ms, $count);
         $pdo->prepare("INSERT OR REPLACE INTO meta (key, value) VALUES ('clock', ?)")->execute([$clock]);
+        self::$last = $clock;
         return $clock;
     }
 }

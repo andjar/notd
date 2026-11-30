@@ -6,44 +6,74 @@
 import { api } from './api.js';
 
 export class Feed {
-  constructor({ onChanges, interval = 10000 }) {
+  constructor({ onChanges, onReset = () => {}, interval = 10000 }) {
     this.onChanges = onChanges;
+    this.onReset = onReset;
     this.interval = interval;
     this.since = null;
     this.timer = null;
     this.busy = false;
+    this.again = false;
+    this.abort = null;
   }
 
   async start() {
+    if (this.abort) return;
+    this.abort = new AbortController();
+    const { signal } = this.abort;
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poll(); }, { signal });
+    addEventListener('focus', () => this.poll(), { signal });
     const first = await api.changes(Number.MAX_SAFE_INTEGER).catch(() => null);
-    this.since = first?.next ?? 0;          // start from now: what is on screen is already current
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poll(); });
-    addEventListener('focus', () => this.poll());
+    this.since = first?.next ?? null;       // if offline at start, initialize cursor on next poll (never replay from 0)
     this.#schedule();
+  }
+
+  stop() {
+    clearTimeout(this.timer);
+    this.timer = null;
+    this.abort?.abort();
+    this.abort = null;
   }
 
   #schedule() {
     clearTimeout(this.timer);
+    if (!this.abort) return;
     this.timer = setTimeout(() => this.poll(), this.interval);
   }
 
   /** Fetches and delivers everything new now. */
   async poll() {
-    if (this.busy || this.since === null) return;
+    if (this.busy) { this.again = true; return; }
     this.busy = true;
     try {
+      if (this.since === null) {
+        const first = await api.changes(Number.MAX_SAFE_INTEGER);
+        this.since = first.next;
+        this.onReset();
+        return;
+      }
       let more = true;
       while (more) {
         const r = await api.changes(this.since);
+        if (r.reset) {
+          this.since = r.next;
+          this.onReset();
+          return;
+        }
+        if (r.changes.length) this.onChanges(r.changes);
         this.since = r.next;
         more = r.more;
-        if (r.changes.length) this.onChanges(r.changes);
       }
     } catch (e) {
       if (e.code !== 'offline') console.warn('feed:', e.message);
     } finally {
       this.busy = false;
-      this.#schedule();
+      if (this.again) {
+        this.again = false;
+        this.poll();
+      } else {
+        this.#schedule();
+      }
     }
   }
 }

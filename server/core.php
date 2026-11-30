@@ -13,6 +13,9 @@ foreach (['db', 'nodes', 'sortkeys', 'ops', 'indexer', 'read', 'search', 'query'
     require_once __DIR__ . "/$part.php";       // in this order: each needs only those before it
 }
 
-@date_default_timezone_set(Config::get('timezone') ?? date_default_timezone_get());   // the clock days and hours are read by
+$tz = Config::get('timezone');
+if ($tz !== null && $tz !== '' && !@date_default_timezone_set($tz)) {
+    error_log("notd: ignoring unknown timezone \"$tz\"");
+}
 Ops::$listeners['index'] = [Indexer::class, 'onChange'];
 Ops::$listeners['search'] = [Search::class, 'onChange'];

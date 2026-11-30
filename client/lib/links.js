@@ -1,7 +1,10 @@
 // Pure helpers for links: what is being typed after [[ or #, and rewriting
 // links when a page is renamed. No DOM, tested in Node.
 
-const fold = (s) => s.normalize('NFC').toLocaleLowerCase().replace(/\s+/g, ' ').trim();
+import { mapOutsideCode } from './fields.js';
+
+/** Locale-independent title key folding matching PHP title_key(). */
+export const fold = (s) => String(s ?? '').normalize('NFC').toLowerCase().replace(/\s+/g, ' ').trim();
 
 /**
  * The link being typed just before the caret, if any:
@@ -43,11 +46,22 @@ export function completion(kind, title) {
   return /^[\p{L}\p{N}_][\p{L}\p{N}_/-]*$/u.test(title) ? `#${title}` : `#[[${title}]]`;
 }
 
-/** text with every [[old]], #old, #[[old]] and {{embed [[old]]}} pointing at the new title instead. */
+/** text with every [[old]], #old, #[[old]], {tags:: old} and {{embed [[old]]}} outside code pointing at the new title instead. */
 export function rewriteLinks(text, oldTitle, newTitle) {
   const o = fold(oldTitle);
   const tag = completion('#', newTitle);
-  return text
+  return mapOutsideCode(text, (seg) => seg
+    .replace(/\{tags::([^}\n]*)\}/gi, (all, raw) => {
+      const parts = raw.split(/,(?![^\[]*\]\])/).map((item) => {
+        const trimmed = item.trim();
+        const lead = item.slice(0, item.indexOf(trimmed));
+        const bare = trimmed.replace(/^#?\[\[(.*)\]\]$/s, '$1').replace(/^#/, '').trim();
+        if (fold(bare) !== o) return item;
+        if (/^#?\[\[/.test(trimmed)) return lead + (trimmed.startsWith('#') ? tag : `[[${newTitle}]]`);
+        return lead + (trimmed.startsWith('#') ? tag : newTitle);
+      });
+      return `{tags::${parts.join(',')}}`;
+    })
     .replace(/(#?)\[\[([^\]\n]+)\]\]/g, (all, hash, t) => (fold(t) === o ? (hash ? tag : `[[${newTitle}]]`) : all))
-    .replace(/(^|[^\p{L}\p{N}_#&/])#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)/gu, (all, pre, t) => (fold(t) === o ? pre + tag : all));
+    .replace(/(^|[^\p{L}\p{N}_#&/])#([\p{L}\p{N}_][\p{L}\p{N}_/-]*)/gu, (all, pre, t) => (fold(t) === o ? pre + tag : all)));
 }

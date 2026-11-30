@@ -7,19 +7,19 @@ declare(strict_types=1);
 
 const TITLE_MAX = 255;
 
-/** The key titles are compared by: Unicode NFC, case-folded, spaces trimmed and collapsed. */
+/** The key titles are compared by: Unicode NFC, case-folded, Unicode spaces trimmed and collapsed. */
 function title_key(string $title): string
 {
-    $t = trim(preg_replace('/\s+/u', ' ', $title) ?? $title);
+    $t = trim(preg_replace('/(*UCP)\s+/u', ' ', $title) ?? $title);
     $t = Normalizer::normalize($t, Normalizer::FORM_C) ?: $t;
     return mb_convert_case($t, MB_CASE_FOLD_SIMPLE, 'UTF-8');
 }
 
-/** A title as stored: NFC, spaces trimmed and collapsed. Throws when it cannot be a title. */
+/** A title as stored: NFC, Unicode spaces trimmed and collapsed. Throws when it cannot be a title. */
 function clean_title(string $title): string
 {
     fail_if(!mb_check_encoding($title, 'UTF-8'), 400, 'bad_title', 'A title must be valid UTF-8.');
-    $t = trim(preg_replace('/\s+/u', ' ', $title) ?? '');
+    $t = trim(preg_replace('/(*UCP)\s+/u', ' ', $title) ?? '');
     $t = Normalizer::normalize($t, Normalizer::FORM_C) ?: $t;
     fail_if($t === '', 400, 'bad_title', 'A title cannot be empty.');
     fail_if(mb_strlen($t) > TITLE_MAX, 400, 'bad_title', 'A title can be at most ' . TITLE_MAX . ' characters.');

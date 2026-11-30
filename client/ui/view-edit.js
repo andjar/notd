@@ -33,9 +33,15 @@ function edit(host, text, note, caret) {
   text.focus({ preventScroll: true });
   setCaret(text, caret === 'end' ? note.text.length : caret);
 
+  let cancelled = false;
   const keys = (e) => {
     if (e.isComposing) return;
-    if (e.key === 'Escape' || (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey)) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      cancelled = true;
+      text.textContent = note.text;
+      text.blur();
+    } else if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
       text.blur();
     }
@@ -47,12 +53,16 @@ function edit(host, text, note, caret) {
     text.removeAttribute('contenteditable');
     delete text.dataset.ownKeys;
     text.parentElement?.classList.remove('editing');
-    host.notdEditing = false;
-    try {
-      await remote.edit(note.id, value);
-    } catch (err) {
-      notice(`The change was not saved: ${err.message}`, { error: true });
+    let saved = true;
+    if (!cancelled && value !== note.text) {
+      try {
+        await remote.edit(note.id, value);
+      } catch (err) {
+        saved = false;
+        notice(`The change was not saved: ${err.message}`, { error: true });
+      }
     }
-    host.notdRun();                              // drawn again, with what the server has
+    host.notdEditing = false;
+    if (saved) host.notdRun();                   // drawn again, with what the server has; keep text visible if save failed
   }, { once: true });
 }

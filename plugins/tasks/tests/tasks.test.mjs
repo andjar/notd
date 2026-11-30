@@ -39,4 +39,7 @@ test('fields go at the end of the first line, and replace an old value', () => {
   assert.equal(setField('TODO a {scheduled:: 2026-12-01} b', 'scheduled', null), 'TODO a b');
   assert.equal(getField('TODO a {Deadline:: 2026-12-01}', 'deadline'), '2026-12-01');
   assert.equal(setKeyword('TODO a', null, at), 'a');
+  assert.equal(keyword('## TODO heading task'), 'TODO');
+  assert.equal(toggle('## TODO heading task', at), '## DONE heading task {done:: 2026-11-25 14:05}');
+  assert.equal(setKeyword('', 'DONE', at), 'DONE {done:: 2026-11-25 14:05}');
 });

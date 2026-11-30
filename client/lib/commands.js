@@ -27,10 +27,13 @@ export const commands = {
     const cmd = registry.get(id);
     if (!cmd) { console.warn(`No command "${id}".`); return undefined; }
     const ctx = { ...contextFor(extra.id, extra.element), ...extra };
-    if (cmd.when && cmd.when(ctx) === false) return undefined;
+    if (cmd.when && !safeWhen(cmd, ctx)) return undefined;
     try {
-      if (cmd.each && ctx.ids?.length > 1) return ctx.ids.forEach((one) => cmd.run({ ...ctx, id: one }));   // each selected block, one undo step
-      return cmd.run(ctx);
+      const res = cmd.each && ctx.ids?.length > 1
+        ? ctx.ids.map((one) => cmd.run({ ...ctx, id: one }))
+        : cmd.run(ctx);
+      if (res && typeof res.then === 'function') return res.catch((e) => { console.error(`command ${id}:`, e); });
+      return res;
     } catch (e) {
       console.error(`command ${id}:`, e);
       return undefined;
@@ -63,8 +66,11 @@ export function matches(e, spec) {
   const mod = MAC ? e.metaKey : e.ctrlKey;
   if (want.has('mod') !== mod) return false;
   if (want.has('alt') !== e.altKey || want.has('shift') !== e.shiftKey) return false;
+  if (want.has('ctrl') && !e.ctrlKey) return false;
+  if (want.has('meta') && !e.metaKey) return false;
   if (!want.has('mod') && (MAC ? e.ctrlKey : e.metaKey) && !want.has('ctrl') && !want.has('meta')) return false;
-  return e.key.toLowerCase() === key.toLowerCase() || e.code === key || (/^[a-z]$/i.test(key) && e.code === `Key${key.toUpperCase()}`);   // Alt+letter on a Mac types a letter
+  if (e.key.toLowerCase() === key.toLowerCase() || e.code === key) return true;
+  return MAC && e.altKey && /^[a-z]$/i.test(key) && e.code === `Key${key.toUpperCase()}`; // Alt+letter on Mac produces a symbol
 }
 
 /** How a key looks in menus: "Ctrl+K" or "⌘K". */
@@ -92,7 +98,7 @@ export function installKeys() {
     e.stopPropagation();
     commands.run(el.dataset.command, { id: el.closest('[data-node], .block')?.dataset.node ?? el.closest('.block')?.dataset.id ?? el.dataset.id ?? null, element: el });
   };
-  document.addEventListener('click', (e) => { const el = e.target.closest('[data-command]'); if (el) run(e, el); }, true);
+  document.addEventListener('click', (e) => { const el = e.target?.closest?.('[data-command]'); if (el) run(e, el); }, true);
   document.addEventListener('keydown', (e) => {
     if ((e.key === 'Enter' || e.key === ' ') && e.target.matches?.('[data-command]:not(button, input)')) run(e, e.target);
   }, true);

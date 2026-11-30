@@ -5,17 +5,26 @@
 // No DOM; tested in Node.
 
 export function looksLikeMail(text) {
-  const t = String(text ?? '').replace(/^﻿/, '');
+  const t = String(text ?? '').replace(/^\uFEFF/, '');
   const end = t.search(/\r?\n\r?\n/);
   if (end < 0) return false;
   const lines = t.slice(0, end).split(/\r?\n/);
   if (!/^[A-Za-z0-9-]+:/.test(lines[0])) return false;
-  const names = new Set();
+  const headers = new Map();
+  let last = null;
   for (const line of lines) {
-    if (/^[ \t]/.test(line)) continue;                       // a folded header's next line
-    const m = /^([A-Za-z0-9-]+):/.exec(line);
+    if (/^[ \t]/.test(line)) {                               // a folded header's next line
+      if (last) headers.set(last, headers.get(last) + ' ' + line.trim());
+      continue;
+    }
+    const m = /^([A-Za-z0-9-]+):[ \t]*(.*)$/.exec(line);
     if (!m) return false;                                    // not a header block after all
-    names.add(m[1].toLowerCase());
+    last = m[1].toLowerCase();
+    headers.set(last, m[2]);
   }
-  return names.has('from') && ['message-id', 'received', 'date'].some((n) => names.has(n)) && names.size >= 3;
+  if (headers.size < 3 || !headers.has('from')) return false;
+  const from = headers.get('from');
+  if (!/@|<[^>]+>/.test(from)) return false;                 // From: must look like an address, not "From: Alice"
+  if (headers.has('message-id') || headers.has('received')) return true;
+  return headers.has('date') && /\b\d{4}\b/.test(headers.get('date'));
 }

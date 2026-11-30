@@ -58,8 +58,16 @@ export const syntax = [
   {
     name: 'tag', level: 'inline',
     start(src) {
-      const m = src.match(/(^|[^\p{L}\p{N}_#&/])#(?=\[\[|[\p{L}\p{N}_])/u);
-      return m ? m.index + m[1].length : undefined;
+      // Do not match #fragment inside a URL (e.g. https://example.com/?a=#frag).
+      const re = /(^|[^\p{L}\p{N}_#&/])#(?=\[\[|[\p{L}\p{N}_])/gu;
+      let m;
+      while ((m = re.exec(src))) {
+        const at = m.index + m[1].length;
+        const before = src.slice(0, at);
+        if (/(?:https?:\/\/|www\.)\S*$/i.test(before)) continue;
+        return at;
+      }
+      return undefined;
     },
     tokenizer(src) {
       const m = src.match(/^#(?:\[\[([^\]\n]+)\]\]|([\p{L}\p{N}_][\p{L}\p{N}_/-]*))/u);
@@ -96,6 +104,9 @@ const marked = new Marked({
   breaks: true,
   extensions: syntax,
   renderer: {
+    html({ raw }) {
+      return esc(raw);
+    },
     link({ href, title, tokens }) {
       const text = this.parser.parseInline(tokens);
       const fileId = href.match(new RegExp(`^file:(${UUID})$`))?.[1];
@@ -150,7 +161,7 @@ export function splitStart(text) {
 
 /** Does the text need Markdown at all? Plain words are drawn as text, much faster. */
 export function isPlain(text) {
-  return !/[\\`*_~[\]()<>{}#!|&:]|^\s*([-+>]|\d+[.)])\s|^ {4}|\n/m.test(text) && !inlineTriggers.some((p) => p.test(text));
+  return !/[\\`*_~[\]()<>{}#!|&:@]|^\s*([-+>]|\d+[.)])\s|^\s*---+\s*$|^ {4}|\bwww\.|\n/m.test(text) && !inlineTriggers.some((p) => p.test(text));
 }
 
 /**

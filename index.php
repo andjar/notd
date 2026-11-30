@@ -10,7 +10,7 @@ declare(strict_types=1);
 if (PHP_SAPI === 'cli-server') {
     $path = rawurldecode((string) parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH));
     if (preg_match('#^/client/[^\0]*$#', $path) && !str_contains($path, '..')
-        && !str_ends_with($path, '.php') && is_file(__DIR__ . $path)) {
+        && !str_ends_with($path, '.php') && $path !== '/client/index.html' && is_file(__DIR__ . $path)) {
         return false;
     }
 }

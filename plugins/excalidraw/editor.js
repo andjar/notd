@@ -60,7 +60,7 @@ export async function openEditor({ blob = null, name, title, save }) {
   const root = ReactDOM.createRoot(canvas);
   root.render(React.createElement(X.Excalidraw, {
     initialData: scene ? { elements: scene.elements, appState: { ...scene.appState, collaborators: new Map() }, files: scene.files, scrollToContent: true } : null,
-    excalidrawAPI: (a) => { api = a; requestAnimationFrame(() => { start = version(); }); },
+    excalidrawAPI: (a) => { api = a; start = version(); },
     theme: dark ? 'dark' : 'light',
     autoFocus: true,
     langCode: langCode(navigator.language, (X.languages ?? []).map((l) => l.code)),

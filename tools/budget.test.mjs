@@ -5,8 +5,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { countLines, pluginImports, measure, LIMITS } from './budget.mjs';
 
-test('countLines ignores blank lines', () => {
-  assert.equal(countLines('a\n\n  \nb\n'), 2);
+test('countLines ignores blank lines and comment-only lines', () => {
+  assert.equal(countLines('a\n\n  \n// note\n/* block\n * line\n */\nb\n'), 2);
 });
 
 test('pluginImports finds static imports and requires of plugins/', () => {

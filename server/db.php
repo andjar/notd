@@ -8,6 +8,14 @@ const NOTD_SCHEMA_VERSION = 1;
 final class Config
 {
     public static string $file = __DIR__ . '/../config.local.php';
+    private static ?array $cache = null;
+    private static string $cacheKey = '';
+
+    public static function reset(): void
+    {
+        self::$cache = null;
+        self::$cacheKey = '';
+    }
 
     /** A setting: $NOTD_<KEY> if set, else the key in config.local.php, else $default. */
     public static function get(string $key, ?string $default = null): ?string
@@ -16,14 +24,20 @@ final class Config
         if ($env !== false && $env !== '') {
             return $env;
         }
-        $config = is_file(self::$file) ? (require self::$file) : [];
-        return is_array($config) && isset($config[$key]) ? (string) $config[$key] : $default;
+        $file = self::$file;
+        $sig = is_file($file) ? $file . ':' . @filemtime($file) . ':' . @filesize($file) : '';
+        if ($sig !== self::$cacheKey || self::$cache === null) {
+            self::$cacheKey = $sig;
+            $loaded = $sig !== '' ? (require $file) : [];
+            self::$cache = is_array($loaded) ? $loaded : [];
+        }
+        return isset(self::$cache[$key]) ? (string) self::$cache[$key] : $default;
     }
 
     /** The data folder: data_dir, else data/ next to index.php. Created if missing. */
     public static function dataDir(): string
     {
-        $dir = (string) self::get('data_dir', dirname(__DIR__) . '/data');
+        $dir = rtrim((string) self::get('data_dir', dirname(__DIR__) . '/data'), '/\\');
         if (!is_dir($dir) && !mkdir($dir, 0770, true) && !is_dir($dir)) {
             throw new RuntimeException("Cannot create the data folder $dir");
         }
@@ -69,9 +83,15 @@ final class Db
                 throw new RuntimeException("The database has schema version $version; this notd needs "
                     . NOTD_SCHEMA_VERSION . '. Export it with the notd that made it and import the Markdown.');
             }
+            $pdo->exec('CREATE INDEX IF NOT EXISTS jobs_due ON jobs (status, run_after, id)');
+            $pdo->exec('CREATE INDEX IF NOT EXISTS nodes_updated ON nodes (updated DESC, id)');
+            $pdo->exec('CREATE INDEX IF NOT EXISTS nodes_kind_title ON nodes (kind, title_key)');
             return;
         }
         self::write($pdo, function (PDO $pdo): void {
+            if ($pdo->query("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'meta'")->fetchColumn()) {
+                return; // created concurrently by another request
+            }
             $pdo->exec((string) file_get_contents(__DIR__ . '/schema.sql'));
             $set = $pdo->prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)');
             $set->execute(['schema_version', (string) NOTD_SCHEMA_VERSION]);
@@ -110,7 +130,11 @@ final class Db
             $pdo->exec('COMMIT');
             return $result;
         } catch (Throwable $e) {
-            $pdo->exec('ROLLBACK');
+            try {
+                $pdo->exec('ROLLBACK');
+            } catch (Throwable) {
+                // SQLite already rolled back the transaction
+            }
             throw $e;
         } finally {
             self::$depth[$key] = 0;

@@ -20,7 +20,7 @@ final class Auth
     /** Throws unless this request may reach $endpoint. */
     public static function check(string $method, string $endpoint): void
     {
-        fail_if($method === 'POST' && !self::sameOrigin(), 403, 'cross_origin', 'Requests from another site are refused.');
+        fail_if(!in_array($method, ['GET', 'HEAD', 'OPTIONS'], true) && !self::sameOrigin(), 403, 'cross_origin', 'Requests from another site are refused.');
         if (in_array($endpoint, AUTH_OPEN, true) || self::status()['authenticated']) {
             return;
         }
@@ -41,19 +41,40 @@ final class Auth
     {
         $hash = self::hash();
         fail_if($hash === null, 400, 'no_password', 'No password is set.');
+        fail_if(strlen($password) > 1024, 400, 'bad_request', 'Password is too long.');
         $key = 'login_fail:' . ($_SERVER['REMOTE_ADDR'] ?? '?');
-        $st = $pdo->prepare('SELECT value FROM meta WHERE key = ?');
-        $st->execute([$key]);
-        [$fails, $since] = array_map('intval', explode('|', (string) ($st->fetchColumn() ?: '0|0')));
-        if (time() - $since > AUTH_LOCK_SECONDS) {
-            [$fails, $since] = [0, time()];
-        }
+        [$fails, $since] = Db::write($pdo, function (PDO $pdo) use ($key): array {
+            $st = $pdo->prepare('SELECT value FROM meta WHERE key = ?');
+            $st->execute([$key]);
+            [$fails, $since] = array_map('intval', explode('|', (string) ($st->fetchColumn() ?: '0|0')));
+            if (time() - $since > AUTH_LOCK_SECONDS) {
+                [$fails, $since] = [0, time()];
+            }
+            return [$fails, $since];
+        });
         fail_if($fails >= AUTH_MAX_FAILS, 429, 'too_many_attempts', 'Too many wrong passwords; try again in 15 minutes.');
         if (!password_verify($password, $hash)) {
-            $pdo->prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)')->execute([$key, ($fails + 1) . "|$since"]);
+            Db::write($pdo, function (PDO $pdo) use ($key, $since): void {
+                $st = $pdo->prepare('SELECT value FROM meta WHERE key = ?');
+                $st->execute([$key]);
+                [$cur, $curSince] = array_map('intval', explode('|', (string) ($st->fetchColumn() ?: "0|$since")));
+                if (time() - $curSince > AUTH_LOCK_SECONDS) {
+                    [$cur, $curSince] = [0, time()];
+                }
+                $pdo->prepare('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)')->execute([$key, ($cur + 1) . "|$curSince"]);
+            });
             throw new HttpError(401, 'wrong_password', 'Wrong password.');
         }
-        $pdo->prepare('DELETE FROM meta WHERE key = ?')->execute([$key]);
+        Db::write($pdo, function (PDO $pdo) use ($key): void {
+            $pdo->prepare('DELETE FROM meta WHERE key = ?')->execute([$key]);
+            $cutoff = time() - AUTH_LOCK_SECONDS;
+            foreach ($pdo->query("SELECT key, value FROM meta WHERE key LIKE 'login_fail:%'") as $row) {
+                $parts = explode('|', (string) $row['value']);
+                if ((int) ($parts[1] ?? 0) < $cutoff) {
+                    $pdo->prepare('DELETE FROM meta WHERE key = ?')->execute([$row['key']]);
+                }
+            }
+        });
         $expires = time() + AUTH_DAYS * 86400;
         self::setCookie($expires . '.' . self::mac((string) $expires, $hash), $expires);
     }
@@ -77,13 +98,32 @@ final class Auth
         return !$proxied && in_array($addr, ['127.0.0.1', '::1'], true);
     }
 
+    private static function isHttps(): bool
+    {
+        $https = strtolower((string) ($_SERVER['HTTPS'] ?? ''));
+        if ($https === 'on' || $https === '1' || (int) ($_SERVER['SERVER_PORT'] ?? 0) === 443) {
+            return true;
+        }
+        return strtolower((string) ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '')) === 'https';
+    }
+
     private static function sameOrigin(): bool
     {
         $origin = $_SERVER['HTTP_ORIGIN'] ?? null;
-        if ($origin !== null && $origin !== 'null') {
-            return strcasecmp((string) parse_url($origin, PHP_URL_HOST) . (($p = parse_url($origin, PHP_URL_PORT)) ? ":$p" : ''), $_SERVER['HTTP_HOST'] ?? '') === 0;
+        if ($origin !== null) {
+            if ($origin === 'null' || $origin === '') {
+                return false;
+            }
+            $scheme = strtolower((string) parse_url($origin, PHP_URL_SCHEME));
+            $expectedScheme = self::isHttps() ? 'https' : 'http';
+            if ($scheme !== $expectedScheme) {
+                return false;
+            }
+            $host = (string) parse_url($origin, PHP_URL_HOST) . (($p = parse_url($origin, PHP_URL_PORT)) ? ":$p" : '');
+            return $host !== '' && strcasecmp($host, $_SERVER['HTTP_HOST'] ?? '') === 0;
         }
-        return ($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin') !== 'cross-site';
+        $fetchSite = $_SERVER['HTTP_SEC_FETCH_SITE'] ?? null;
+        return $fetchSite === null || $fetchSite === 'same-origin' || $fetchSite === 'none';
     }
 
     private static function validCookie(string $cookie, string $hash): bool
@@ -96,15 +136,29 @@ final class Auth
     {
         $file = Config::dataDir() . '/secret';
         if (!is_file($file)) {
-            file_put_contents($file, bin2hex(random_bytes(32)), LOCK_EX);
-            chmod($file, 0600);
+            $tmp = $file . '.' . bin2hex(random_bytes(4));
+            $oldUmask = umask(0077);
+            try {
+                if (file_put_contents($tmp, bin2hex(random_bytes(32)), LOCK_EX) === false) {
+                    throw new RuntimeException('Cannot create authentication secret.');
+                }
+                @chmod($tmp, 0600);
+                if (!@rename($tmp, $file)) {
+                    @unlink($tmp);
+                }
+            } finally {
+                umask($oldUmask);
+            }
         }
-        return hash_hmac('sha256', $data, trim((string) file_get_contents($file)) . $hash);
+        $secret = @file_get_contents($file);
+        if (!is_string($secret) || trim($secret) === '') {
+            throw new RuntimeException('Cannot read authentication secret.');
+        }
+        return hash_hmac('sha256', $data, trim($secret) . $hash);
     }
 
     private static function setCookie(string $value, int $expires): void
     {
-        $https = ($_SERVER['HTTPS'] ?? '') === 'on' || ($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https';
-        setcookie(AUTH_COOKIE, $value, ['expires' => $expires, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => $https]);
+        setcookie(AUTH_COOKIE, $value, ['expires' => $expires, 'path' => '/', 'httponly' => true, 'samesite' => 'Lax', 'secure' => self::isHttps()]);
     }
 }

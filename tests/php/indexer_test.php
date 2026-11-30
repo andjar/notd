@@ -73,3 +73,29 @@ test('reindex rebuilds the index from text alone', function () {
 test('a link inside an ordinary field value is still a link', function () {
     eq([['link', 'villeneuve']], parse_text('{director:: [[Villeneuve]]}')['links']);
 });
+
+test('shared syntax fixtures match PHP indexer and title_key', function () {
+    $fx = json_decode((string) file_get_contents(dirname(__DIR__) . '/fixtures/syntax.json'), true);
+    foreach ($fx['titleKey'] as $case) {
+        eq($case['out'], title_key($case['in']), "titleKey({$case['in']})");
+    }
+    foreach ($fx['fields'] as $case) {
+        $got = null;
+        foreach (parse_text($case['text'])['fields'] as [$k, $v]) {
+            if ($k === $case['key']) {
+                $got = $v;
+                break;
+            }
+        }
+        eq($case['value'], $got, "field {$case['key']}: {$case['text']}");
+    }
+    foreach ($fx['tags'] as $case) {
+        $tags = array_values(array_map(fn($l) => $l[1], array_filter(parse_text($case['text'])['links'], fn($l) => $l[0] === 'tag')));
+        eq($case['tags'], $tags, "tags: {$case['text']}");
+    }
+});
+
+test('CRLF code fences and commas inside [[...]] in tags are handled cleanly', function () {
+    eq([], parse_text("```\r\n[[not]] {a::1}\r\n```")['links']);
+    eq([['tags', 'Alpha, Beta'], ['tags', 'gamma']], parse_text('{tags:: [[Alpha, Beta]], gamma}')['fields']);
+});

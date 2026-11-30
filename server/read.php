@@ -31,15 +31,30 @@ final class Read
                 $via = 'alias';
             }
             if ($page === null && self::isJournalTitle(trim((string) $title))) {
-                $newId = new_id();
-                Ops::apply($pdo, [['op' => 'create', 'kind' => 'page', 'id' => $newId, 'title' => trim((string) $title)]]);
-                $page = Nodes::get($pdo, $newId);
+                $day = trim((string) $title);
+                try {
+                    $newId = new_id();
+                    Ops::apply($pdo, [['op' => 'create', 'kind' => 'page', 'id' => $newId, 'title' => $day]]);
+                    $page = Nodes::get($pdo, $newId);
+                } catch (HttpError $e) {
+                    if ($e->codeName !== 'title_taken') {
+                        throw $e;
+                    }
+                    $page = Nodes::byTitle($pdo, $day); // created concurrently by another request
+                }
             }
         }
-        fail_if($page === null || $page['kind'] === 'block', 404, 'not_found', 'No such page: ' . ($id ?? $title));
+        fail_if($page === null || !in_array($page['kind'], ['page', 'doc'], true), 404, 'not_found', 'No such page: ' . ($id ?? $title));
         ($size = $pdo->prepare("SELECT count(*) FROM nodes WHERE page_id = ? AND kind = 'block'"))->execute([$page['id']]);
         $size = (int) $size->fetchColumn();
-        $blocks = $size <= $max ? self::descendants($pdo, $page['id']) : ($zoom === null ? null : [...self::above($pdo, $zoom, $page['id']), ...self::descendants($pdo, $zoom)]);
+        if ($size <= $max) {
+            $blocks = self::descendants($pdo, $page['id']);
+        } elseif ($zoom === null) {
+            $blocks = null;
+        } else {
+            $above = self::above($pdo, $zoom, $page['id']);
+            $blocks = $above === [] ? [] : [...$above, ...self::descendants($pdo, $zoom)];
+        }
         return ['page' => $page, 'via' => $via, 'size' => $size, 'blocks' => $blocks];
     }
 
@@ -83,6 +98,9 @@ final class Read
         if ($node['kind'] === 'block') {
             $targets = [$id];
             $kinds = ['ref', 'embed'];
+        } elseif ($node['kind'] === 'file') {
+            $targets = [$id];
+            $kinds = ['file'];
         } else {
             $targets = [title_key($node['title'] ?? '')];
             $st = $pdo->prepare("SELECT value FROM fields WHERE node_id = ? AND key = 'alias'");
@@ -152,14 +170,21 @@ final class Read
     private static function days(PDO $pdo, string $from, string $to, bool $desc, int $limit): array
     {
         $st = $pdo->prepare("SELECT p.title FROM nodes p WHERE p.kind = 'page' AND p.title_key >= ? AND p.title_key < ? AND p.title_key GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
-            AND EXISTS (SELECT 1 FROM nodes b WHERE b.page_id = p.id AND b.kind = 'block' AND trim(b.text) <> '') ORDER BY p.title_key " . ($desc ? 'DESC' : 'ASC') . " LIMIT $limit");
+            AND (trim(p.text) <> '' OR EXISTS (SELECT 1 FROM nodes b WHERE b.page_id = p.id AND b.kind = 'block' AND trim(b.text) <> ''
+                AND NOT EXISTS (SELECT 1 FROM fields a WHERE a.node_id = b.id AND a.key = 'archived')))
+            ORDER BY p.title_key " . ($desc ? 'DESC' : 'ASC') . " LIMIT $limit");
         $st->execute([$from, $to]);
         $days = $st->fetchAll(PDO::FETCH_COLUMN);
         $next = $pdo->prepare('SELECT ' . ($desc ? 'max' : 'min') . "(value) FROM fields f WHERE value >= ? AND value < ? AND value GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*'
             AND NOT EXISTS (SELECT 1 FROM fields a WHERE a.node_id = f.node_id AND a.key = 'archived')");
         for ($i = 0; $i < $limit && $from < $to && $next->execute([$from, $to]) && ($v = $next->fetchColumn()); $i++) {
             $days[] = $day = substr((string) $v, 0, 10);
-            $desc ? $to = $day : $from = "$day~";
+            if ($desc) {
+                $to = $day;
+            } else {
+                // Advance strictly past any UTF-8 suffix on $day (e.g. en-dash '–' > '~') to the next calendar day.
+                $from = self::isJournalTitle($day) ? (new DateTimeImmutable($day))->modify('+1 day')->format('Y-m-d') : ($day . "\u{10FFFF}");
+            }
         }
         $days = array_values(array_unique(array_filter($days, [self::class, 'isJournalTitle'])));
         $desc ? rsort($days) : sort($days);
@@ -168,13 +193,10 @@ final class Read
 
     private static function byAlias(PDO $pdo, string $title): ?array
     {
-        $key = title_key($title);
-        foreach ($pdo->query("SELECT f.node_id, f.value FROM fields f JOIN nodes n ON n.id = f.node_id
-            WHERE f.key = 'alias' AND n.kind <> 'block'") as $row) {
-            if (title_key($row['value']) === $key) {
-                return Nodes::get($pdo, $row['node_id']);
-            }
-        }
-        return null;
+        $st = $pdo->prepare("SELECT n.* FROM fields f JOIN nodes n ON n.id = f.node_id
+            WHERE f.key = 'alias' AND f.value_key = ? AND n.kind IN ('page', 'doc') LIMIT 1");
+        $st->execute([title_key($title)]);
+        $row = $st->fetch();
+        return $row === false ? null : Nodes::shape($row);
     }
 }

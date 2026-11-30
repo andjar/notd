@@ -19,8 +19,12 @@ import { isJournal, pageLink, dayLabel } from './lib/route.js';
 import { childrenOf } from './lib/namespace.js';
 import { el } from './ui/view.js';
 
-/** What a note dated by a field is, as a group's heading. */
-const DATED = { date: 'Dated', published: 'Published', deadline: 'Due', scheduled: 'Scheduled', start: 'Started', done: 'Done' };
+/** What a note dated by a field is, as a group's heading (plugins add theirs via notd.layouts.datedField). */
+const DATED = { date: 'Dated' };
+
+export function datedField(key, label) {
+  if (key && label) DATED[String(key).toLowerCase()] = String(label);
+}
 
 /** The first field of a note whose value is on day `day`, and its value: ['deadline', '2026-11-28']. */
 export function datedBy(node, day) {

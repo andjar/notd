@@ -29,7 +29,7 @@ def works_under_the_real_csp(s):
         except Exception:
             raise AssertionError(f'the page did not come up; console: {errors}') from None
         assert page.locator(f'.block[data-id="{BLOCK(1)}"] strong').inner_text() == 'bold'   # marked
-        assert page.locator(f'.block[data-id="{BLOCK(1)}"] span:text("safe")').count() == 1
+        assert '<span onclick="alert(1)">safe</span>' in page.locator(f'.block[data-id="{BLOCK(1)}"] .content').inner_text()   # raw HTML escaped
         assert page.locator(f'.block[data-id="{BLOCK(1)}"] [onclick]').count() == 0          # DOMPurify
         page.keyboard.press('Control+k')
         page.wait_for_selector('.menu.palette:not([hidden]) input')

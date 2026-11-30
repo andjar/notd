@@ -157,3 +157,15 @@ test('a day with notes dated on it is a journal day too, without a page of its o
     eq(['Also', 'Feed', 'Report', 'Two'], $on('on:2026-11 sort:text'), 'a month');
     eq(['Old'], $on('on:2001'));
 });
+
+test('all-archived journal day is excluded and file nodes are not returned by Read::page', function () {
+    $pdo = sample();
+    $d = Read::page($pdo, '2026-11-20')['page']['id'];
+    mk($pdo, ['op' => 'create', 'parent' => $d, 'text' => 'old {archived:: 2026-11-20}']);
+    eq([], Read::journalDays($pdo, '2026-11'));
+    $tmp = tempnam(sys_get_temp_dir(), 'notd-r');
+    file_put_contents($tmp, 'x');
+    $f = Files::store($pdo, $tmp, 'f.txt');
+    unlink($tmp);
+    eq('not_found', throws(fn() => Read::page($pdo, null, $f['id']), HttpError::class)->codeName);
+});

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { boardQuery, columns, moved, cardText } from '../lib/board.js';
+import { boardQuery, groupUnit, columns, moved, cardText } from '../lib/board.js';
 
 test('the query sent for a board', () => {
   assert.deepEqual(boardQuery(''), { field: 'status', sent: 'task:any group:status sort:-updated' });
@@ -8,6 +8,9 @@ test('the query sent for a board', () => {
   assert.deepEqual(boardQuery('task:open sort:deadline'), { field: 'status', sent: 'task:open sort:deadline group:status' });
   assert.deepEqual(boardQuery('tag:project group:Stage columns:Idea,Doing,Shipped'),
     { field: 'stage', sent: 'tag:project group:Stage columns:Idea,Doing,Shipped sort:-updated' });
+  assert.deepEqual(boardQuery('group:date:month'), { field: 'date', sent: 'group:date:month sort:-updated' });
+  assert.equal(groupUnit('group:date:month'), 'month');
+  assert.equal(groupUnit('group:stage'), null);
 });
 
 const n = (id) => ({ id, text: id });

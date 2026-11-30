@@ -122,7 +122,8 @@ final class MailMessage
             $name = strtolower($m[1]);
             $val = $m[2];
             if (strlen($val) >= 2 && $val[0] === '"' && substr($val, -1) === '"') {
-                $val = stripcslashes(substr($val, 1, -1));
+                // RFC 5322 quoted-pair unescaping (do not use stripcslashes, which mangles \n/\t/\x in filenames).
+                $val = preg_replace('/\\\\(.)/s', '$1', substr($val, 1, -1)) ?? substr($val, 1, -1);
             }
             if (preg_match('/^(.+?)\*(\d+)?(\*)?$/', $name, $p)) {
                 // name*=charset'lang'value, or a numbered piece of a long value.
@@ -195,34 +196,37 @@ final class MailMessage
     /** HTML mail => readable Markdown: paragraphs, line breaks, lists, links, bold and italics. */
     public static function htmlToText(string $html): string
     {
-        $html = preg_replace('#<(head|style|script|title)\b[^>]*>.*?</\1\s*>#is', '', $html);
-        $html = preg_replace('#<!--.*?-->#s', '', $html);
-        $html = preg_replace('/\s+/', ' ', $html); // HTML white space is not significant
+        $html = preg_replace('#<(head|style|script|title)\b[^>]*>.*?</\1\s*>#is', '', $html) ?? $html;
+        $html = preg_replace('#<!--.*?-->#s', '', $html) ?? $html;
+        $html = preg_replace('/\s+/', ' ', $html) ?? $html; // HTML white space is not significant
         $html = preg_replace_callback('#<a\b[^>]*href\s*=\s*("([^"]*)"|\'([^\']*)\'|([^\s>]+))[^>]*>(.*?)</a\s*>#is', static function ($m) {
-            $url = html_entity_decode($m[2] !== '' ? $m[2] : ($m[3] !== '' ? $m[3] : $m[4]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $url = trim(html_entity_decode($m[2] !== '' ? $m[2] : ($m[3] !== '' ? $m[3] : $m[4]), ENT_QUOTES | ENT_HTML5, 'UTF-8'));
+            $url = preg_replace('/[\x00-\x1F\x7F]+/', '', $url) ?? '';
             $text = trim(strip_tags($m[5]));
-            if ($url === '' || stripos($url, 'javascript:') === 0) {
+            if ($url === '' || preg_match('/^(?:javascript|data|vbscript):/i', $url)) {
                 return $text;
             }
             if (stripos($url, 'mailto:') === 0 && strcasecmp(substr($url, 7), html_entity_decode($text)) === 0) {
                 return $text;
             }
-            return $text === '' || html_entity_decode($text) === $url ? $url : '[' . $text . '](' . $url . ')';
-        }, $html);
-        $html = preg_replace('#<\s*br\s*/?>#i', "\n", $html);
-        $html = preg_replace('#<\s*li\b[^>]*>#i', "\n- ", $html);
-        $html = preg_replace('#<\s*h([1-6])\b[^>]*>#i', "\n\n## ", $html);
-        $html = preg_replace('#</\s*(p|div|h[1-6]|ul|ol|table|tr|blockquote|pre)\s*>#i', "\n\n", $html);
-        $html = preg_replace('#<\s*(p|div|ul|ol|table|tr|blockquote|pre)\b[^>]*>#i', "\n", $html);
-        $html = preg_replace('#</\s*(td|th)\s*>#i', ' ', $html);
-        $html = preg_replace('#<\s*/?\s*(b|strong)\b[^>]*>#i', '**', $html);
-        $html = preg_replace('#<\s*/?\s*(i|em)\b[^>]*>#i', '*', $html);
-        $html = preg_replace('#<\s*hr\b[^>]*>#i', "\n\n---\n\n", $html);
+            $safeUrl = str_replace([' ', '(', ')'], ['%20', '%28', '%29'], $url);
+            $safeText = str_replace(['[', ']'], ['(', ')'], $text);
+            return $text === '' || html_entity_decode($text) === $url ? $safeUrl : '[' . $safeText . '](' . $safeUrl . ')';
+        }, $html) ?? $html;
+        $html = preg_replace('#<\s*br\s*/?>#i', "\n", $html) ?? $html;
+        $html = preg_replace('#<\s*li\b[^>]*>#i', "\n- ", $html) ?? $html;
+        $html = preg_replace('#<\s*h([1-6])\b[^>]*>#i', "\n\n## ", $html) ?? $html;
+        $html = preg_replace('#</\s*(p|div|h[1-6]|ul|ol|table|tr|blockquote|pre)\s*>#i', "\n\n", $html) ?? $html;
+        $html = preg_replace('#<\s*(p|div|ul|ol|table|tr|blockquote|pre)\b[^>]*>#i', "\n", $html) ?? $html;
+        $html = preg_replace('#</\s*(td|th)\s*>#i', ' ', $html) ?? $html;
+        $html = preg_replace('#<\s*/?\s*(b|strong)\b[^>]*>#i', '**', $html) ?? $html;
+        $html = preg_replace('#<\s*/?\s*(i|em)\b[^>]*>#i', '*', $html) ?? $html;
+        $html = preg_replace('#<\s*hr\b[^>]*>#i', "\n\n---\n\n", $html) ?? $html;
         $text = html_entity_decode(strip_tags($html), ENT_QUOTES | ENT_HTML5, 'UTF-8');
         $text = str_replace("\xC2\xA0", ' ', $text); // &nbsp;
-        $text = preg_replace('/\*\*\s*\*\*/', '', $text);
+        $text = preg_replace('/\*\*\s*\*\*/', '', $text) ?? $text;
         $lines = array_map(static fn($l) => trim($l), explode("\n", $text));
-        return trim(preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)));
+        return trim(preg_replace("/\n{3,}/", "\n\n", implode("\n", $lines)) ?? '');
     }
 
     /** A MIME entity's body, undone from its transfer encoding. */
@@ -249,7 +253,12 @@ final class MailMessage
 
         if (strpos($type, 'multipart/') === 0 && !empty($params['boundary']) && $depth < 20) {
             $boundary = preg_quote($params['boundary'], '/');
-            $pieces = preg_split('/\r?\n?--' . $boundary . '(?:--)?[ \t]*(?:\r?\n|$)/', "\n" . $body);
+            $wrapped = "\n" . $body;
+            // Drop everything after the closing --boundary-- delimiter (the MIME epilogue).
+            if (preg_match('/\r?\n--' . $boundary . '--[ \t]*(?:\r?\n|$)/', $wrapped, $endMatch, PREG_OFFSET_CAPTURE)) {
+                $wrapped = substr($wrapped, 0, (int) $endMatch[0][1]);
+            }
+            $pieces = preg_split('/\r?\n--' . $boundary . '[ \t]*(?:\r?\n|$)/', $wrapped) ?: [];
             array_shift($pieces); // the preamble
             $parts = [];
             foreach ($pieces as $piece) {
@@ -258,13 +267,14 @@ final class MailMessage
                 }
             }
             if ($type === 'multipart/alternative') {
-                // The alternatives say the same thing: keep the first plain text, else the first HTML.
+                // The alternatives say the same thing: keep the first non-empty plain text, else the first HTML.
                 $alt = ['text' => [], 'html' => [], 'attachments' => []];
                 foreach ($parts as $part) {
                     self::walk($part, $alt, $depth + 1);
                 }
-                if ($alt['text']) {
-                    $out['text'][] = $alt['text'][0];
+                $plain = array_values(array_filter($alt['text'], static fn($t) => trim($t) !== ''));
+                if ($plain) {
+                    $out['text'][] = $plain[0];
                 } elseif ($alt['html']) {
                     $out['html'][] = $alt['html'][0];
                 }
@@ -317,8 +327,9 @@ final class MailMessage
         $parts = ['text' => [], 'html' => [], 'attachments' => []];
         self::walk($raw, $parts);
 
-        if ($parts['text']) {
-            $text = implode("\n\n", array_map('trim', $parts['text']));
+        $plain = array_values(array_filter(array_map('trim', $parts['text']), static fn($t) => $t !== ''));
+        if ($plain) {
+            $text = implode("\n\n", $plain);
         } elseif ($parts['html']) {
             $text = implode("\n\n", array_map([self::class, 'htmlToText'], $parts['html']));
         } else {

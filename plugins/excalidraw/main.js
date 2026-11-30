@@ -17,7 +17,7 @@ export function activate(notd) {
       const text = ctx.change(n.text);
       if (text === n.text) return;
       if (ctx.editor?.editing === ctx.id) ctx.editor.replaceText(ctx.id, text);
-      else ctx.outline.edit(ctx.id, text, { undoable: true });
+      else return ctx.outline.edit(ctx.id, text, { undoable: true });
     },
   });
 
@@ -27,16 +27,13 @@ export function activate(notd) {
     if (open) return;
     open = true;
     try {
-      const blob = drawing ? await fetch(`api/v1/file?id=${drawing.file}`).then((r) => {
-        if (!r.ok) throw new Error(`The drawing could not be read (${r.status}).`);
-        return r.blob();
-      }) : null;
+      const blob = drawing ? await notd.api.file(drawing.file).then((r) => r.blob()) : null;
       const name = drawing ? svgName(drawing.name) : newName();
       await openEditor({
         blob, name, title: name.replace(/\.excalidraw\.svg$/i, ''),
         save: async (file) => {
           const link = linkFor(await notd.api.upload(file), name);
-          notd.commands.run('excalidraw.put', { id, change: (text) => (drawing ? replaced(text, drawing.file, link) : appended(text, link)) });
+          await notd.commands.run('excalidraw.put', { id, change: (text) => (drawing ? replaced(text, drawing.file, link) : appended(text, link)) });
         },
       });
     } catch (e) {

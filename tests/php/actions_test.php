@@ -91,3 +91,16 @@ test('what an action does is part of the change: a failing batch takes it back t
     throws(fn() => Ops::apply($pdo, [['op' => 'create', 'parent' => $p, 'text' => 'a'], ['op' => 'create', 'parent' => new_id(), 'text' => 'b']]), HttpError::class);
     eq(0, (int) $pdo->query("SELECT COUNT(*) FROM nodes WHERE kind = 'block'")->fetchColumn());
 });
+
+test('a throwing action rolls back its own partial writes via SAVEPOINT and setField escapes $1', function () {
+    $pdo = fresh_db();
+    with_actions([
+        'half' => "return ['on' => 'created', 'do' => function (\$n, Actions \$a) { \$a->addTag(\$n, 'leaked'); throw new RuntimeException('oops'); }];",
+        'price' => "return ['on' => 'edited', 'do' => fn(\$n, Actions \$a) => \$a->setField(\$n, 'cost', '\$100 \\\\1')];",
+    ]);
+    $p = act_page($pdo);
+    $id = Ops::apply($pdo, [['op' => 'create', 'parent' => $p, 'text' => 'item {cost:: 0}']])['results'][0]['id'];
+    eq('item {cost:: 0}', block_text($pdo, $id), 'partial tag from throwing action rolled back');
+    Ops::apply($pdo, [['op' => 'edit', 'id' => $id, 'text' => 'item {cost:: 1}']]);
+    eq('item {cost:: $100 \1}', block_text($pdo, $id), '$1 and \\1 preserved literally');
+});

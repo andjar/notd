@@ -4,7 +4,7 @@
 // is tested in Node (tests/js/model.test.mjs). Ported from notd 3.
 
 import { keyBetween } from './keys.js';
-import { isArchived } from './fields.js';
+import { isArchived, stripCode } from './fields.js';
 
 /** Sibling order: sort key, then id, exactly as the server orders them. */
 export function compareNodes(a, b) {
@@ -13,7 +13,7 @@ export function compareNodes(a, b) {
 
 /** The view a block shows its children through ({view:: group:published:day}), or null for the tree. */
 export function viewOf(text) {
-  const m = /\{view::([^}\n]*)\}/i.exec(text ?? '');
+  const m = /\{view::([^}\n]*)\}/i.exec(stripCode(text ?? ''));
   return m ? m[1].trim() : null;
 }
 
@@ -29,7 +29,7 @@ export class OutlineModel {
     this.pageId = pageId;
     this.nodes.clear();
     this.byParent.clear();
-    for (const b of blocks) this.#insert({ id: b.id, parent: b.parent, sort: b.sort || 'a0', text: b.text ?? '', collapsed: !!b.collapsed });
+    for (const b of blocks) this.#insert({ id: b.id, parent: b.parent, sort: b.sort || 'a0', text: b.text ?? '', collapsed: !!b.collapsed, clock: b.clock ?? '' });
     for (const n of this.nodes.values()) {
       if (n.parent !== pageId && !this.nodes.has(n.parent)) this.#reparent(n, pageId); // orphans show at the top
     }
@@ -120,8 +120,14 @@ export class OutlineModel {
     let i = -1;
     if (after) { i = sibs.findIndex((s) => s.id === after); if (i === -1) i = sibs.length - 1; }
     const lo = i >= 0 ? sibs[i].sort : null;
-    const hi = i + 1 < sibs.length ? sibs[i + 1].sort : null;
-    return lo !== null && hi !== null && lo >= hi ? keyBetween(lo, null) : keyBetween(lo, hi);
+    let hi = i + 1 < sibs.length ? sibs[i + 1].sort : null;
+    // If duplicate sort keys exist from concurrent edits, advance hi to the first strictly greater key.
+    if (lo !== null && hi !== null && lo >= hi) {
+      let j = i + 2;
+      while (j < sibs.length && sibs[j].sort <= lo) j++;
+      hi = j < sibs.length ? sibs[j].sort : null;
+    }
+    return keyBetween(lo, hi);
   }
 
   /**
@@ -133,7 +139,7 @@ export class OutlineModel {
       case 'create': {
         if (this.has(op.id)) return null;
         const parent = op.parent === this.pageId || this.has(op.parent) ? op.parent : this.pageId;
-        this.#insert({ id: op.id, parent, sort: op.sort, text: op.text ?? '', collapsed: !!op.collapsed });
+        this.#insert({ id: op.id, parent, sort: op.sort, text: op.text ?? '', collapsed: !!op.collapsed, clock: '' });
         return { kind: 'create', id: op.id };
       }
       case 'move': {
@@ -180,11 +186,11 @@ export class OutlineModel {
     const n = this.get(node.id);
     if (!n) {
       if (node.kind !== 'block' || node.page !== this.pageId) return null;
-      this.#insert({ id: node.id, parent: this.has(node.parent) ? node.parent : this.pageId, sort: node.sort, text: node.text, collapsed: !!node.collapsed });
+      this.#insert({ id: node.id, parent: this.has(node.parent) ? node.parent : this.pageId, sort: node.sort, text: node.text, collapsed: !!node.collapsed, clock: node.clock ?? '' });
       return { kind: 'create', id: node.id };
     }
     if (node.page !== this.pageId) return this.apply({ op: 'delete', id: n.id }); // moved to another page
-    const change = { kind: 'merge', id: n.id, oldParent: n.parent, structural: false, text: false };
+    const change = { kind: 'merge', id: n.id, oldParent: n.parent, structural: false, text: false, collapsed: false };
     if (!keepStructure && (n.parent !== node.parent || n.sort !== node.sort) && (node.parent === this.pageId || this.has(node.parent))
         && !this.isInSubtree(n.id, node.parent)) {
       this.#reparent(n, node.parent);
@@ -192,7 +198,8 @@ export class OutlineModel {
       change.structural = true;
     }
     if (!keepText && n.text !== node.text) { n.text = node.text; change.text = true; }
-    if (!keepCollapsed) n.collapsed = !!node.collapsed;
+    if (!keepCollapsed && n.collapsed !== !!node.collapsed) { n.collapsed = !!node.collapsed; change.collapsed = true; }
+    if (!keepText && node.clock) n.clock = node.clock;
     return change;
   }
 }

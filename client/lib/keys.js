@@ -42,7 +42,7 @@ function integerPart(key) {
 }
 
 export function isValidKey(key) {
-    if (typeof key !== 'string' || key.length === 0) return false;
+    if (typeof key !== 'string' || key.length === 0 || key.length > 512) return false;
     try {
         if (key === SMALLEST_INTEGER) return false;
         for (const ch of key) if (!DIGITS.includes(ch)) return false;
@@ -118,7 +118,7 @@ export function keyBetween(a, b) {
         if (ib < b) return ib;
         const res = decrementInteger(ib);
         if (res === null) throw new Error('keyBetween: cannot decrement any more');
-        return res;
+        return res === SMALLEST_INTEGER ? res + midpoint('', null) : res;
     }
     if (b === null) {
         const ia = integerPart(a);
@@ -141,7 +141,7 @@ export function keyBetween(a, b) {
  * `n` ascending keys strictly between `a` and `b`.
  */
 export function keysBetween(a, b, n) {
-    if (n === 0) return [];
+    if (n <= 0) return [];
     if (n === 1) return [keyBetween(a, b)];
     if (b === null) {
         let c = keyBetween(a, b);

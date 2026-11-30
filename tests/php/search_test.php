@@ -86,3 +86,11 @@ test('limit and offset page through results; reindex rebuilds search', function 
     Indexer::reindex($pdo);
     eq(3, count(Search::query($pdo, 'kitchen')));
 });
+
+test('multi-token negated FTS5 queries stay valid and archived blocks are excluded', function () {
+    $pdo = corpus();
+    $p = Nodes::byTitle($pdo, 'Notes')['id'];
+    Ops::apply($pdo, [['op' => 'create', 'parent' => $p, 'text' => 'secret kitchen {archived:: 2026-11-28}']]);
+    eq(['Choose tiles for the kitchen floor'], found($pdo, 'tiles -bathroom-cheaper'));
+    ok(!in_array('secret kitchen {archived:: 2026-11-28}', found($pdo, 'secret'), true), 'archived block excluded');
+});

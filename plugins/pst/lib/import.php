@@ -51,7 +51,7 @@ final class PstImport
             }
         }
         $plan = ['id' => $id ?? bin2hex(random_bytes(8)), 'name' => $name, 'path' => $path, 'owned' => $owned, 'items' => $items,
-            'done' => 0, 'added' => 0, 'there' => 0, 'left' => [], 'problems' => [], 'finished' => $items === []];
+            'total' => count($items), 'done' => 0, 'added' => 0, 'there' => 0, 'left' => [], 'problems' => [], 'finished' => $items === []];
         self::save($plan);
         if ($plan['finished']) {
             self::finish($plan);
@@ -65,16 +65,22 @@ final class PstImport
         if (!self::validId($id) || !is_file(self::dir() . "/$id.json")) {
             throw new HttpError(404, 'not_found', 'There is no such import (it may have finished).');
         }
-        $lock = fopen(self::dir() . "/$id.lock", 'c');            // the plan itself is replaced on every save
+        $lockPath = self::dir() . "/$id.lock";
+        $lock = fopen($lockPath, 'c');            // the plan itself is replaced on every save
         if ($lock === false) {
             throw new RuntimeException('Cannot lock the import.');
         }
+        $finished = false;
         try {
             if (!flock($lock, LOCK_EX | LOCK_NB)) {
                 return ['busy' => true] + self::status(self::load($id));      // another step is at it
             }
+            if (!is_file(self::dir() . "/$id.json")) {
+                throw new HttpError(404, 'not_found', 'There is no such import (it may have been cancelled).');
+            }
             $plan = self::load($id);
             if ($plan['finished']) {
+                $finished = true;
                 return self::status($plan);
             }
             $pst = new Pst($plan['path']);
@@ -98,10 +104,15 @@ final class PstImport
             self::save($plan);
             if ($plan['finished']) {
                 self::finish($plan);
+                $finished = true;
             }
             return self::status($plan);
         } finally {
+            flock($lock, LOCK_UN);
             fclose($lock);
+            if ($finished) {
+                @unlink($lockPath);
+            }
         }
     }
 
@@ -175,17 +186,33 @@ final class PstImport
         if (!self::validId($id)) {
             return;
         }
-        $plan = is_file(self::dir() . "/$id.json") ? self::load($id) : ['owned' => true, 'path' => self::dir() . "/$id.pst"];
-        @unlink(self::dir() . "/$id.json");
-        @unlink(self::dir() . "/$id.lock");
-        if ($plan['owned'] && str_starts_with(realpath($plan['path']) ?: '', realpath(self::dir()) ?: "\0")) {
-            @unlink($plan['path']);
+        $lockPath = self::dir() . "/$id.lock";
+        $lock = @fopen($lockPath, 'c');
+        if ($lock !== false) {
+            flock($lock, LOCK_EX);
+        }
+        try {
+            $plan = is_file(self::dir() . "/$id.json") ? self::load($id) : ['owned' => true, 'path' => self::dir() . "/$id.pst"];
+            @unlink(self::dir() . "/$id.json");
+            $realBase = realpath(self::dir());
+            $realPath = realpath((string) ($plan['path'] ?? ''));
+            if (!empty($plan['owned']) && $realBase !== false && $realPath !== false
+                && str_starts_with($realPath, $realBase . DIRECTORY_SEPARATOR)) {
+                @unlink($realPath);
+            }
+        } finally {
+            if ($lock !== false) {
+                flock($lock, LOCK_UN);
+                fclose($lock);
+            }
+            @unlink($lockPath);
         }
     }
 
     public static function status(array $plan): array
     {
-        return ['id' => $plan['id'], 'name' => $plan['name'], 'total' => count($plan['items']), 'done' => $plan['done'],
+        $total = isset($plan['total']) ? (int) $plan['total'] : count($plan['items'] ?? []);
+        return ['id' => $plan['id'], 'name' => $plan['name'], 'total' => $total, 'done' => $plan['done'],
             'added' => $plan['added'], 'there' => $plan['there'], 'left' => (object) $plan['left'],
             'problems' => array_slice($plan['problems'], -20), 'finished' => $plan['finished']];
     }
@@ -196,13 +223,14 @@ final class PstImport
         $plan['problems'] = array_slice($plan['problems'], -200);
     }
 
-    /** After the last item: an uploaded archive is not needed any more; the plan stays, small, as a record. */
+    /** After the last item: an uploaded archive is not needed any more; the plan stays tiny as a record. */
     private static function finish(array &$plan): void
     {
-        if ($plan['owned']) {
+        if (!empty($plan['owned'])) {
             @unlink($plan['path']);
         }
-        $plan['items'] = array_fill(0, count($plan['items']), null);   // keeps the count, not the list
+        $plan['total'] = isset($plan['total']) ? (int) $plan['total'] : count($plan['items'] ?? []);
+        $plan['items'] = [];
         self::save($plan);
     }
 
@@ -218,7 +246,16 @@ final class PstImport
     private static function save(array $plan): void
     {
         $file = self::dir() . "/{$plan['id']}.json";
-        file_put_contents("$file.tmp", json_encode($plan, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE));
-        rename("$file.tmp", $file);
+        $tmp = "$file.tmp." . bin2hex(random_bytes(4));
+        if (file_put_contents($tmp, json_encode($plan, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX) === false) {
+            throw new RuntimeException("Cannot write $file");
+        }
+        if (!@rename($tmp, $file)) {
+            if (!@copy($tmp, $file)) {
+                @unlink($tmp);
+                throw new RuntimeException("Cannot replace $file");
+            }
+            @unlink($tmp);
+        }
     }
 }

@@ -25,11 +25,11 @@ final class Rss
         return max(5, (int) Config::get('rss_every', '60')) * 60;
     }
 
-    /** The feeds in the notebook: [block id => address], oldest block first. */
+    /** The active (non-archived) feeds in the notebook: [block id => address], oldest block first. */
     public static function feeds(PDO $pdo): array
     {
         $out = [];
-        foreach ($pdo->query("SELECT f.node_id, f.value FROM fields f JOIN nodes n ON n.id = f.node_id WHERE f.key = 'feed' ORDER BY n.created") as $r) {
+        foreach ($pdo->query("SELECT f.node_id, f.value FROM fields f JOIN nodes n ON n.id = f.node_id WHERE f.key = 'feed' AND " . NOT_ARCHIVED . ' ORDER BY n.created') as $r) {
             $out[$r['node_id']] ??= trim($r['value']);
         }
         return $out;
@@ -39,13 +39,17 @@ final class Rss
      * Reads the feeds that are due (all with $force; one block's with $only) and adds their new items.
      * Returns a list of ['id', 'url', 'title', 'added', 'error'] for the feeds read.
      */
-    public static function refresh(PDO $pdo, bool $force = false, ?string $only = null, ?callable $get = null): array
+    public static function refresh(PDO $pdo, bool $force = false, ?string $only = null, ?callable $get = null, float $budgetSeconds = 18.0): array
     {
         $get ??= [FeedReader::class, 'get'];
+        $deadline = microtime(true) + $budgetSeconds;
         $results = [];
         foreach (self::feeds($pdo) as $id => $url) {
             if ($only !== null && $id !== $only) {
                 continue;
+            }
+            if ($only === null && $results !== [] && microtime(true) >= $deadline) {
+                break; // stay within PHP execution budget; remaining due feeds run next cycle
             }
             $state = self::state($pdo, $id);
             if (!$force && $state['url'] === $url && $state['fetched'] > now_ms() - (self::every() - 60) * 1000) {
@@ -56,7 +60,9 @@ final class Rss
                 $added = self::add($pdo, $id, $url, $feed, $state);
                 $results[] = ['id' => $id, 'url' => $url, 'title' => $feed['title'], 'added' => $added, 'error' => null];
             } catch (Throwable $e) {
-                self::save($pdo, $id, ['url' => $url, 'fetched' => now_ms(), 'error' => $e->getMessage()] + $state);
+                if (Nodes::get($pdo, $id) !== null) {
+                    self::save($pdo, $id, ['url' => $url, 'fetched' => now_ms(), 'error' => $e->getMessage()] + $state);
+                }
                 $results[] = ['id' => $id, 'url' => $url, 'title' => $state['title'], 'added' => 0, 'error' => $e->getMessage()];
             }
         }
@@ -77,27 +83,35 @@ final class Rss
         }
         uasort($new, fn($a, $b) => strcmp($b['published'], $a['published']));     // stable: undated items keep the feed's order
         $new = array_slice($new, 0, $first ? self::FIRST : self::MAX, true);
-        $new = array_filter($new, fn($id) => Nodes::get($pdo, $id) === null, ARRAY_FILTER_USE_KEY);
-        if ($new) {
+        $added = Db::write($pdo, function (PDO $pdo) use ($feedId, $new): int {
+            if (Nodes::get($pdo, $feedId) === null) {
+                return 0;
+            }
+            $pending = array_filter($new, fn($id) => Nodes::get($pdo, $id) === null, ARRAY_FILTER_USE_KEY);
+            if (!$pending) {
+                return 0;
+            }
             $st = $pdo->prepare('SELECT MIN(sort_key) FROM nodes WHERE parent_id = ?');
             $st->execute([$feedId]);
-            $keys = SortKeys::nBetween(null, $st->fetchColumn() ?: null, count($new));
+            $keys = SortKeys::nBetween(null, $st->fetchColumn() ?: null, count($pending));
             $ops = [];
-            foreach (array_keys($new) as $i => $id) {
-                $ops[] = ['op' => 'create', 'id' => $id, 'parent' => $feedId, 'sort' => $keys[$i], 'text' => self::text($new[$id])];
+            foreach (array_keys($pending) as $i => $id) {
+                $ops[] = ['op' => 'create', 'id' => $id, 'parent' => $feedId, 'sort' => $keys[$i], 'text' => self::text($pending[$id])];
             }
             Ops::apply($pdo, $ops);
-        }
+            return count($pending);
+        });
         $ids = array_map(fn($item) => self::id($feedId, $item['id']), $feed['items']);
         self::save($pdo, $feedId, ['url' => $url, 'fetched' => now_ms(), 'title' => $feed['title'], 'error' => null,
             'seen' => array_slice(array_values(array_unique([...$ids, ...$state['seen']])), 0, self::SEEN)]);
-        return count($new);
+        return $added;
     }
 
     /** An item as a block: "[Title](link) {published:: 2026-11-27 14:05}" (when read, for an item without a date), then the start of its text. */
     public static function text(array $item): string
     {
-        $title = trim(str_replace(['[', ']', '{', '}'], ['(', ')', '(', ')'], $item['title'])) ?: $item['link'] ?: '(no title)';
+        $clean = fn(string $s): string => trim(str_replace(['[', ']', '{', '}'], ['(', ')', '(', ')'], $s));
+        $title = $clean($item['title']) ?: $clean($item['link']) ?: '(no title)';
         $line = $item['link'] !== '' ? '[' . $title . '](' . str_replace([' ', '(', ')'], ['%20', '%28', '%29'], $item['link']) . ')' : "Item: $title";
         $line .= ' {published:: ' . ($item['published'] ?: date('Y-m-d H:i')) . '}';
         $summary = str_replace(['{', '}'], ['(', ')'], $item['summary']);
@@ -137,16 +151,18 @@ final class Rss
     /** After a change: a new or changed feed is read straight away; otherwise make sure reading goes on. */
     public static function changed(PDO $pdo, string $op, string $id): void
     {
-        if ($op !== 'delete') {
-            $st = $pdo->prepare('SELECT text FROM nodes WHERE id = ?');
+        if ($op === 'delete') {
+            $pdo->prepare('DELETE FROM meta WHERE key = ?')->execute(["rss:$id"]);
+        } else {
+            $st = $pdo->prepare("SELECT 1 FROM fields f JOIN nodes n ON n.id = f.node_id WHERE f.node_id = ? AND f.key = 'feed' AND " . NOT_ARCHIVED . ' LIMIT 1');
             $st->execute([$id]);
-            if (stripos((string) $st->fetchColumn(), '{feed::') !== false) {
+            if ($st->fetchColumn()) {
                 Jobs::queue($pdo, 'rss.fetch', [], 'rss.fetch');
                 return;
             }
         }
         $waiting = $pdo->query("SELECT 1 FROM jobs WHERE key = 'rss.fetch' AND status IN ('waiting', 'running') LIMIT 1")->fetchColumn();
-        if (!$waiting && $pdo->query("SELECT 1 FROM fields WHERE key = 'feed' LIMIT 1")->fetchColumn()) {
+        if (!$waiting && $pdo->query("SELECT 1 FROM fields f JOIN nodes n ON n.id = f.node_id WHERE f.key = 'feed' AND " . NOT_ARCHIVED . ' LIMIT 1')->fetchColumn()) {
             Jobs::queue($pdo, 'rss.fetch', [], 'rss.fetch', 60);
         }
     }

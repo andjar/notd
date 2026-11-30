@@ -27,21 +27,28 @@ export function outlineText(trees, depth = 0) {
  * text that is not one. Indentation sets the levels; a line that is not a bullet continues the block above.
  */
 export function parseOutline(text) {
-  const lines = text.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').split('\n').filter((l, i, all) => l.trim() || i < all.length - 1);
-  if (lines.length < 2 || !/^\s*[-*+] /.test(lines[0])) return null;
+  const raw = text.replace(/\r\n?/g, '\n').replace(/\t/g, '  ').split('\n');
+  while (raw.length && raw.at(-1).trim() === '') raw.pop();
+  if (raw.length < 2 || !/^\s*[-*+] /.test(raw[0])) return null;
   const root = { children: [] };
   const stack = [{ indent: -1, node: root }];
   let last = null;
-  for (const line of lines) {
-    const m = line.match(/^(\s*)[-*+] (.*)$/);
+  let lastIndent = 0;
+  let fence = null;
+  for (const line of raw) {
+    const m = fence === null ? line.match(/^(\s*)[-*+] (.*)$/) : null;
     if (!m) {
       if (!last) return null;
-      last.text += `\n${line.trim()}`;
+      const body = line.slice(Math.min(line.search(/\S|$/), lastIndent + 2));
+      const fm = body.match(/^\s*(```|~~~)/);
+      if (fm) fence = fence === null ? fm[1] : (fence === fm[1] ? null : fence);
+      last.text += `\n${body}`;
       continue;
     }
     const indent = m[1].length;
     while (stack.at(-1).indent >= indent) stack.pop();
     last = { text: m[2], children: [] };
+    lastIndent = indent;
     stack.at(-1).node.children.push(last);
     stack.push({ indent, node: last });
   }

@@ -38,17 +38,19 @@ final class Query
         $offset = 0;
         $group = null;
         $options = [];
-        $words = [];
+        $mentionsArchived = false;
         foreach ($m as [, $neg, $key, $opr, $value]) {
             $quoted = strlen($value) >= 2 && $value[0] === '"' && str_ends_with($value, '"');
             $value = $quoted ? substr($value, 1, -1) : $value;
             if ($key === '' && $value === 'OR' && !$quoted) {
-                fail_if(!$conds, 400, 'bad_query', 'OR needs a filter before it.');
+                fail_if($neg === '-', 400, 'bad_query', 'OR cannot be negated.');
+                fail_if(!$conds || $joinNext, 400, 'bad_query', 'OR needs a filter before it.');
                 $joinNext = true;
                 continue;
             }
             $key = strtolower($key);
             if ($opr === ':' && in_array($key, QUERY_OPTIONS, true)) {
+                fail_if($neg === '-', 400, 'bad_query', "Option $key: cannot be negated.");
                 if ($key === 'sort') {
                     [$sql, $params] = self::sortTerm($value);
                     $order[] = $sql;
@@ -57,13 +59,17 @@ final class Query
                     fail_if(!ctype_digit($value) || (int) $value < 1, 400, 'bad_query', 'limit must be a positive whole number.');
                     $limit = min((int) $value, QUERY_LIMIT_MAX);
                 } elseif ($key === 'offset') {
-                    $offset = max(0, (int) $value);
+                    fail_if(!ctype_digit($value), 400, 'bad_query', 'offset must be a non-negative whole number.');
+                    $offset = (int) $value;
                 } elseif ($key === 'group') {
                     $group = strtolower($value);
                 } else {
                     $options[$key] = $value;
                 }
                 continue;
+            }
+            if ($key === 'archived' || ($key === 'has' && strtolower($value) === 'archived')) {
+                $mentionsArchived = true;
             }
             if ($key === '') {
                 $cond = self::text($value, $quoted);
@@ -82,7 +88,7 @@ final class Query
         }
         fail_if($joinNext, 400, 'bad_query', 'OR needs a filter after it.');
         fail_if(!$conds, 400, 'bad_query', 'A query needs at least one filter or word.');
-        if (stripos($q, 'archived') === false) {
+        if (!$mentionsArchived) {
             $conds[] = [NOT_ARCHIVED, []];              // archived notes only when asked for: has:archived, archived>2026-01-01
         }
         $order[] = 'n.updated DESC, n.id';
@@ -118,7 +124,7 @@ final class Query
         foreach ($nodes as $node) {
             $values = is_array($node['fields']) ? ($node['fields'][$field] ?? ['']) : [''];
             foreach ($values as $v) {
-                $k = title_key($v = $cut ? substr($v, 0, $cut) : $v);
+                $k = title_key($v = $cut ? mb_substr($v, 0, $cut, 'UTF-8') : $v);
                 $groups[$k] ??= ['value' => $v === '' ? null : $v, 'nodes' => []];
                 $groups[$k]['nodes'][] = $node;
             }
@@ -141,19 +147,22 @@ final class Query
         }
         switch ($key) {
             case 'has':
+                self::onlyColon($key, $opr);
                 return $exists('', [strtolower($value)]);
             case 'kind':
                 self::onlyColon($key, $opr);
                 return ['n.kind = ?', [strtolower($value)]];
-            case 'on':                                      // any field whose value starts with the date: on:2026-11-28
+            case 'on':                                      // any field whose value starts with the date: on:2026-11-28 or on:today
                 self::onlyColon($key, $opr);
-                return ['n.id IN (SELECT node_id FROM fields WHERE value >= ? AND value < ?)', [$value, "$value~"]];
+                $v = self::resolveDate($value);
+                return ['n.id IN (SELECT node_id FROM fields WHERE value >= ? AND value < ?)', [$v, $v . "\u{10FFFF}"]];
             case 'parent':
                 self::onlyColon($key, $opr);
                 return ['n.parent_id = ?', [strtolower(trim($value, '()'))]];
             case 'page':
                 self::onlyColon($key, $opr);
-                return ["n.kind <> 'page' AND n.page_id IN (SELECT id FROM nodes WHERE title_key = ?)", [title_key($value)]];
+                $tk = title_key($value);
+                return ["n.kind = 'block' AND n.page_id IN (SELECT id FROM nodes WHERE title_key = ? UNION SELECT f.node_id FROM fields f JOIN nodes p ON p.id = f.node_id WHERE f.key = 'alias' AND f.value_key = ? AND p.kind IN ('page', 'doc'))", [$tk, $tk]];
             case 'tag':
             case 'links':
                 self::onlyColon($key, $opr);
@@ -161,21 +170,73 @@ final class Query
                 return ["n.id IN (SELECT l.from_id FROM links l WHERE l.kind IN ($kinds) AND l.target = ?)", [title_key(ltrim($value, '#'))]];
             case 'created':
             case 'updated':
-                $ms = strtotime($value . (strlen($value) === 10 ? ' 00:00:00' : ''));
-                fail_if($ms === false || $opr === ':' && strlen($value) !== 10, 400, 'bad_query', "$key needs a date like 2026-11-25.");
-                if ($opr === ':') {
-                    return ["(n.$key >= ? AND n.$key < ?)", [$ms * 1000, ($ms + 86400) * 1000]];
+                $v = self::resolveDate($value);
+                $isDateOnly = preg_match('/^\d{4}-\d{2}-\d{2}$/', $v) === 1;
+                fail_if(($opr === ':' || $opr === '!=') && !$isDateOnly, 400, 'bad_query', "$key needs a date like 2026-11-25.");
+                try {
+                    $tz = new DateTimeZone(date_default_timezone_get());
+                    $start = new DateTimeImmutable($isDateOnly ? "$v 00:00:00" : $v, $tz);
+                    $nextDay = $isDateOnly ? $start->modify('+1 day') : $start;
+                } catch (Exception) {
+                    throw new HttpError(400, 'bad_query', "$key needs a date like 2026-11-25.");
                 }
-                return ["n.$key " . self::sqlOp($opr) . ' ?', [$ms * 1000]];
+                $startMs = $start->getTimestamp() * 1000;
+                $endMs = $nextDay->getTimestamp() * 1000;
+                if ($opr === ':') {
+                    return ["(n.$key >= ? AND n.$key < ?)", [$startMs, $endMs]];
+                }
+                if ($opr === '!=') {
+                    return ["NOT (n.$key >= ? AND n.$key < ?)", [$startMs, $endMs]];
+                }
+                if ($isDateOnly && $opr === '<=') {
+                    return ["n.$key < ?", [$endMs]];
+                }
+                if ($isDateOnly && $opr === '>') {
+                    return ["n.$key >= ?", [$endMs]];
+                }
+                return ["n.$key " . self::sqlOp($opr) . ' ?', [$startMs]];
         }
+        $resolved = self::resolveDate($value);
         if ($opr === ':' || $opr === '!=') {
-            $cond = $exists(' AND f.value_key = ?', [$key, title_key($value)]);
+            $cond = $exists(' AND f.value_key = ?', [$key, title_key($resolved)]);
             return $opr === ':' ? $cond : ['NOT ' . $cond[0], $cond[1]];
         }
-        if (is_numeric($value)) {
-            return $exists(' AND f.num ' . self::sqlOp($opr) . ' ?', [$key, (float) $value]);
+        if (is_numeric($resolved)) {
+            return $exists(' AND f.num ' . self::sqlOp($opr) . ' ?', [$key, (float) $resolved]);
         }
-        return $exists(' AND f.value_key ' . self::sqlOp($opr) . ' ?', [$key, title_key($value)]);
+        $valKey = title_key($resolved);
+        // For date-only upper/lower bounds, include timed values on that day (e.g. "2026-12-06 14:00" <= "2026-12-06").
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $resolved)) {
+            if ($opr === '<=') {
+                return $exists(' AND f.value_key < ?', [$key, $valKey . "\u{10FFFF}"]);
+            }
+            if ($opr === '>') {
+                return $exists(' AND f.value_key >= ?', [$key, $valKey . "\u{10FFFF}"]);
+            }
+        }
+        return $exists(' AND f.value_key ' . self::sqlOp($opr) . ' ?', [$key, $valKey]);
+    }
+
+    /** Expands relative date tokens ("today", "yesterday", "tomorrow", "today+7d", "today-2w", "today+1m") to YYYY-MM-DD. */
+    private static function resolveDate(string $value): string
+    {
+        $low = strtolower(trim($value));
+        $tz = new DateTimeZone(date_default_timezone_get());
+        $now = new DateTimeImmutable('today', $tz);
+        if ($low === 'today') {
+            return $now->format('Y-m-d');
+        }
+        if ($low === 'yesterday') {
+            return $now->modify('-1 day')->format('Y-m-d');
+        }
+        if ($low === 'tomorrow') {
+            return $now->modify('+1 day')->format('Y-m-d');
+        }
+        if (preg_match('/^today([+-])(\d+)([dwmy])$/', $low, $m)) {
+            $unit = ['d' => 'days', 'w' => 'weeks', 'm' => 'months', 'y' => 'years'][$m[3]];
+            return $now->modify("{$m[1]}{$m[2]} $unit")->format('Y-m-d');
+        }
+        return $value;
     }
 
     private static function text(string $value, bool $phrase): array
@@ -189,6 +250,7 @@ final class Query
     private static function sortTerm(string $value): array
     {
         $dir = str_starts_with($value, '-') ? 'DESC' : 'ASC';
+        $agg = $dir === 'DESC' ? 'MAX' : 'MIN';
         $key = strtolower(ltrim($value, '-'));
         $column = ['created' => 'n.created', 'updated' => 'n.updated', 'order' => 'n.sort_key'][$key] ?? null;
         if ($column !== null) {
@@ -197,9 +259,9 @@ final class Query
         if ($key === 'title' || $key === 'text') {
             return ["COALESCE(n.title_key, n.text) COLLATE NOCASE $dir", []];
         }
-        $num = '(SELECT MIN(num) FROM fields WHERE node_id = n.id AND +key = ?)';
-        $txt = '(SELECT MIN(value_key) FROM fields WHERE node_id = n.id AND +key = ?)';
-        return ["$txt IS NULL, $num $dir, $txt $dir", [$key, $key, $key]];
+        $num = "(SELECT $agg(num) FROM fields WHERE node_id = n.id AND +key = ?)";
+        $txt = "(SELECT $agg(value_key) FROM fields WHERE node_id = n.id AND +key = ?)";
+        return ["$txt IS NULL, $num IS NULL, $num $dir, $txt $dir", [$key, $key, $key, $key]];
     }
 
     private static function sqlOp(string $opr): string

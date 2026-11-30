@@ -107,3 +107,11 @@ test('an item without a link or a title, and a long text, still make a tidy bloc
     $long = Rss::text(['title' => 'T', 'link' => 'https://x.org', 'published' => '', 'summary' => str_repeat('word ', 100)]);
     ok(mb_strlen(explode("\n", $long)[1]) <= Rss::SUMMARY + 1 && str_ends_with($long, 'word…'), $long);
 });
+
+test('SSRF blocks private/loopback feed URLs and archived feeds are skipped', function () {
+    throws(fn() => FeedReader::checkUrl('http://127.0.0.1/feed.xml'), RuntimeException::class, 'private');
+    throws(fn() => FeedReader::checkUrl('http://169.254.169.254/latest/meta-data/'), RuntimeException::class, 'private');
+    [$pdo, $feed, $get] = feed_setup();
+    Ops::apply($pdo, [['op' => 'edit', 'id' => $feed, 'text' => 'Garden {feed:: https://example.org/rss.xml} {archived:: 2026-11-28}']]);
+    eq([], Rss::refresh($pdo, true, null, $get), 'archived feed is skipped');
+});

@@ -25,6 +25,7 @@ export async function insertTemplate(ctx, title) {
   const o = ctx.outline;
   const cur = o?.model.get(ctx.id);
   if (!cur) return;
+  if (!Array.isArray(data.blocks)) { notice(`The template “${title.slice(PREFIX.length)}” is too large to insert.`, { error: true }); return; }
   const kids = new Map();
   for (const b of data.blocks) { if (!kids.has(b.parent)) kids.set(b.parent, []); kids.get(b.parent).push(b); }
   const top = kids.get(data.page.id) ?? [];
@@ -46,9 +47,11 @@ export async function insertTemplate(ctx, title) {
       after = id;
     }
   };
+  const zoomed = ctx.id === ctx.editor?.view?.zoom;
   let rest = top;
-  let after = ctx.id;
-  if (cur.text.trim() === '' && !o.model.hasChildren(ctx.id)) {   // an empty block becomes the first template block
+  let parent = zoomed ? ctx.id : cur.parent;
+  let after = zoomed ? null : ctx.id;
+  if (!zoomed && cur.text.trim() === '' && !o.model.hasChildren(ctx.id)) {   // an empty block becomes the first template block
     const t = text(top[0], ctx.id);
     if (ctx.editor?.editing === ctx.id) ctx.editor.replaceText(ctx.id, t);
     else o.edit(ctx.id, t, { undoable: true });
@@ -57,11 +60,11 @@ export async function insertTemplate(ctx, title) {
   }
   for (const b of rest) {
     const id = newId();
-    o.create({ id, parent: cur.parent, after, text: text(b, id), collapsed: b.collapsed });
+    o.create({ id, parent, after, text: text(b, id), collapsed: b.collapsed });
     children(b.id, id);
     after = id;
   }
-  if (caret && ctx.editor) ctx.editor.edit(caret.id, caret.at);
+  if (caret && ctx.editor?.view?.root?.isConnected) ctx.editor.edit(caret.id, caret.at);
 }
 
 /** A block and its children as a new template, named after its first line. */

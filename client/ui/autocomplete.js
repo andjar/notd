@@ -19,7 +19,9 @@ import { askDate } from './datepicker.js';
 let pages = null;
 export function forgetPages() { pages = null; }
 async function allPages() {
-  pages ??= api.pages().catch(() => []);
+  if (!pages) {
+    pages = api.pages().catch(() => { pages = null; return []; }); // do not pin transient network failure
+  }
   return pages;
 }
 const fieldsInUse = () => cached('fields', () => api.fields()).catch(() => []);
@@ -46,6 +48,7 @@ export class Autocomplete {
       if (!document.activeElement?.matches?.('.content[contenteditable]')) this.close(); // only when editing really ended
     }, 150));
     this.box.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
       const li = e.target.closest('li');
       if (li) { e.preventDefault(); this.#pick(Number(li.dataset.i)); }
     });
@@ -84,7 +87,7 @@ export class Autocomplete {
     if (f.part === 'key') {
       const q = f.query.trim();
       const key = (k) => () => {                    // in the middle of a field's key, its value stays
-        const rest = this.#after().match(/^[\p{L}\p{N}_-]*:: ?/u);
+        const rest = this.#after().match(/^[A-Za-z0-9_.-]*:: ?/);
         this.#replace(f.start, `{${k}:: `, rest ? { through: rest[0].length } : { close: '}' });
         this.#update();
       };
@@ -93,7 +96,7 @@ export class Autocomplete {
       return [...list.map((k) => ({ label: k.key, note: note(k), pick: key(k.key) })),
         ...(q && !inUse.some((k) => k.key === q.toLowerCase()) ? [{ label: `New field: ${q}`, pick: key(q) }] : [])];
     }
-    const value = (v) => () => this.#replace(f.start, v, { close: '}', past: true, through: this.#after().match(/^[^}\n]*(?=\})/)?.[0].length ?? 0 });
+    const value = (v) => () => this.#replace(f.start, v, { close: '}', past: true, through: this.#after().match(/^[^}{\n]*(?=\})/)?.[0].length ?? 0 });
     if (DATE_KEYS.has(f.key) || inUse.find((k) => k.key === f.key)?.kind === 'date') {
       const now = today();
       const typed = f.query.trim() ? parseDate(f.query, now) : null;
@@ -119,13 +122,16 @@ export class Autocomplete {
     const sel = getSelection();
     const r = sel.rangeCount ? sel.getRangeAt(0).getClientRects()[0] : null;
     const at = r ?? content.getBoundingClientRect();
-    this.box.style.left = `${Math.min(at.left, innerWidth - 260)}px`;
-    this.box.style.top = `${at.bottom + 4}px`;
     this.box.hidden = false;
+    const h = this.box.offsetHeight;
+    const top = at.bottom + 4 + h > innerHeight && at.top - h - 4 > 8 ? at.top - h - 4 : Math.max(8, Math.min(at.bottom + 4, innerHeight - h - 8));
+    this.box.style.left = `${Math.max(8, Math.min(at.left, innerWidth - Math.max(260, this.box.offsetWidth + 8)))}px`;
+    this.box.style.top = `${top}px`;
+    this.box.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
   }
 
   #key(e) {
-    if (!this.open) return;
+    if (!this.open || e.isComposing) return;
     const stop = () => { e.preventDefault(); e.stopImmediatePropagation(); };
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       stop();
@@ -137,6 +143,8 @@ export class Autocomplete {
     } else if (e.key === 'Escape') {
       stop();
       this.close();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End') {
+      queueMicrotask(() => this.#update());
     }
   }
 
@@ -168,11 +176,13 @@ export class Autocomplete {
     const text = readText(content);
     let end = caret + through;
     if (skip && text.slice(end, end + skip.length) === skip) end += skip.length;
+    this.editor.checkpoint?.();
     const closed = close && text.startsWith(close, end);
     const next = text.slice(0, start) + insert + (close && !closed ? close : '') + text.slice(end);
     content.textContent = next;
     setCaret(content, start + insert.length + (past ? close.length : 0));
-    this.editor.outline.edit(id, next);
+    this.editor.outline.edit(id, next, { undoable: true });
+    this.editor.savedText = next;
     this.at = { id, caret: start + insert.length };
   }
 

@@ -53,7 +53,7 @@ try {
     foreach ($status['problems'] as $p) {
         echo "  $p\n";
     }
-} catch (RuntimeException $e) {
+} catch (Throwable $e) {
     fwrite(STDERR, "pst: {$e->getMessage()}\n");
     exit(1);
 }

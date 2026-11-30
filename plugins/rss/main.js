@@ -5,6 +5,7 @@
 const VIEW = '{view:: group:published:day sort:-published}';
 
 export function activate(notd) {
+  notd.layouts.datedField('published', 'Published');
   const read = async (id) => {
     let r;
     try {
@@ -23,7 +24,7 @@ export function activate(notd) {
     const name = feeds.length === 1 ? (feeds[0].title || 'The feed') : `${feeds.length} feeds`;
     const what = `${name}: ${added === 1 ? '1 new item' : `${added || 'no'} new items`}`;
     notd.notice(failed.length ? (feeds.length === 1 ? failed[0] : `${what}; ${failed.join('; ')}`) : what, { error: failed.length > 0 });
-    if (added) window.notd?.feed?.poll();
+    if (added) notd.sync();
   };
   notd.commands.register({ id: 'refresh', title: 'Read all feeds now', run: () => read(null) });
   notd.commands.register({

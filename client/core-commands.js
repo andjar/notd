@@ -47,12 +47,12 @@ export function registerCoreCommands({ palette, go }) {
   reg({ id: 'block.link', title: 'Link to a page', slash: true, slashOnly: true, run: (ctx) => ctx.insert('[[', 2) });
   reg({ id: 'block.code', title: 'Code block', slash: true, slashOnly: true, run: (ctx) => ctx.insert('```\n\n```', 4) });
   // Queries: an empty one to fill in, and some ready-made (the tasks plugin adds task queries).
-  const quote = (t) => (/[\s"]/.test(t) ? `"${t.replace(/"/g, '')}"` : t);
+  const quote = (t) => (/[\s"]/.test(t) ? `"${t.replace(/"/g, ' ')}"` : t);
   reg({ id: 'query.new', title: 'Query', slash: true, slashOnly: true, run: (ctx) => ctx.insert('{{query }}', 8) });
   reg({ id: 'query.tagged', title: 'Query: tagged …', slash: true, slashOnly: true, run: (ctx) => ctx.insert('{{query tag:}}', 12) });
   reg({ id: 'query.links', title: 'Query: what links here', slash: true, slashOnly: true, when: (ctx) => !!ctx.page,
     run: (ctx) => ctx.insert(`{{query links:${quote(ctx.page.title)}}}`) });
-  reg({ id: 'query.today', title: 'Query: changed today', slash: true, slashOnly: true, run: (ctx) => ctx.insert(`{{query updated:${today()}}}`) });
+  reg({ id: 'query.today', title: 'Query: changed today', slash: true, slashOnly: true, run: (ctx) => ctx.insert('{{query updated:today}}') });
   const attach = async (ctx) => {
     const files = await pickFiles();
     const links = files.length ? await upload(files, { block: ctx.id, page: ctx.page }) : [];
@@ -60,26 +60,39 @@ export function registerCoreCommands({ palette, go }) {
   };
   reg({ id: 'block.file', title: 'File or image', slash: true, slashOnly: true, run: (ctx) => { ctx.insert(''); return attach(ctx); } });
 
-  // On a block, through its menu.
+  // On a block, through its menu (guarded so Command Palette hides them when no outline block is active).
+  const hasBlock = (ctx) => !!ctx.id && !!block(ctx);
+  const inOutline = (ctx) => hasBlock(ctx) && typeof ctx.outline?.remove === 'function';
   reg({
-    id: 'block.copy-ref', title: 'Copy block reference', menu: 'block',
+    id: 'block.copy-ref', title: 'Copy block reference', menu: 'block', when: hasBlock,
     run: (ctx) => navigator.clipboard?.writeText(`((${ctx.id}))`),
   });
   reg({
-    id: 'block.zoom', title: 'Zoom in', menu: 'block',
+    id: 'block.zoom', title: 'Zoom in', menu: 'block', when: (ctx) => hasBlock(ctx) && !!ctx.page,
     run: (ctx) => { const p = ctx.page; if (p) location.hash = pageLink(p.title, ctx.id); },
   });
   reg({
-    id: 'block.collapse-all', title: 'Fold everything under it', menu: 'block',
+    id: 'block.collapse-all', title: 'Fold everything under it', menu: 'block', when: inOutline,
     run(ctx) { for (const id of ctx.outline.model.subtreeIds(ctx.id)) if (ctx.outline.model.hasChildren(id)) ctx.outline.setCollapsed(id, true); },
   });
   reg({
-    id: 'block.expand-all', title: 'Unfold everything under it', menu: 'block',
+    id: 'block.expand-all', title: 'Unfold everything under it', menu: 'block', when: inOutline,
     run(ctx) { for (const id of ctx.outline.model.subtreeIds(ctx.id)) ctx.outline.setCollapsed(id, false); },
   });
-  reg({ id: 'block.attach', title: 'Attach a file', menu: 'block', run: attach });
-  reg({ id: 'block.template', title: 'Save as a template', menu: 'block', run: saveAsTemplate });
-  reg({ id: 'block.delete', title: 'Delete block', menu: 'block', run: (ctx) => { (ctx.tops ?? [ctx.id]).forEach((id) => ctx.outline.remove(id)); activeSelection()?.clear(); } });
+  reg({ id: 'block.attach', title: 'Attach a file', menu: 'block', when: (ctx) => inOutline(ctx) && !!ctx.editor, run: attach });
+  reg({ id: 'block.template', title: 'Save as a template', menu: 'block', when: inOutline, run: saveAsTemplate });
+  reg({
+    id: 'block.delete', title: 'Delete block', menu: 'block',
+    when: (ctx) => inOutline(ctx) && ctx.id !== ctx.editor?.view?.zoom,
+    run: (ctx) => {
+      const zoom = ctx.editor?.view?.zoom ?? null;
+      const targets = (ctx.tops ?? [ctx.id]).filter((id) => id !== zoom);
+      const count = targets.reduce((n, id) => n + ctx.outline.model.subtreeIds(id).length, 0);
+      if (count > 5 && !confirm(`Delete ${count} blocks (including children)?`)) return;
+      targets.forEach((id) => ctx.outline.remove(id));
+      activeSelection()?.clear();
+    },
+  });
 
   // Dates: a click on a date ({deadline:: 2026-12-04}, wherever it is shown) opens the date picker for it;
   // /date and "Date…" in the block menu set {date:: …}. Plugins open it for their fields with askDate().

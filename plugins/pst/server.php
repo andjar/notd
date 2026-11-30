@@ -21,10 +21,20 @@ return function (PluginApi $notd): void {
         }
         return $id;
     };
-    $bytes = fn(string $v) => (int) $v * (['k' => 1024, 'm' => 1024 ** 2, 'g' => 1024 ** 3][strtolower(substr(trim($v), -1))] ?? 1);
+    $bytes = function (string $v): int {
+        $v = trim($v);
+        $n = (int) $v;
+        if ($n <= 0) {
+            return PHP_INT_MAX; // 0 means unlimited in php.ini
+        }
+        return $n * (['k' => 1024, 'm' => 1024 ** 2, 'g' => 1024 ** 3][strtolower(substr($v, -1))] ?? 1);
+    };
     $notd->endpoint('status', [
-        'GET' => fn(Request $r): array => ['imports' => PstImport::unfinished(),
-            'piece' => max(256 * 1024, min(8 * 1024 * 1024, min($bytes(ini_get('upload_max_filesize') ?: '2M'), $bytes(ini_get('post_max_size') ?: '8M')) - 64 * 1024))],
+        'GET' => function (Request $r) use ($bytes): array {
+            $limit = min($bytes(ini_get('upload_max_filesize') ?: '2M'), $bytes(ini_get('post_max_size') ?: '8M'));
+            $piece = min(8 * 1024 * 1024, max(64 * 1024, $limit - min(64 * 1024, intdiv($limit, 4))));
+            return ['imports' => PstImport::unfinished(), 'piece' => $piece];
+        },
     ]);
     $notd->endpoint('upload', [
         'POST' => function (Request $r) use ($id): array {
@@ -34,19 +44,39 @@ return function (PluginApi $notd): void {
             if (!is_array($f) || ($f['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_OK) {
                 throw new HttpError(400, 'bad_request', 'Send the piece as multipart form data in the field "piece" (it may be larger than upload_max_filesize allows).');
             }
+            $maxBytes = (int) Config::get('pst_max_bytes', (string) (2 * 1024 * 1024 * 1024));
             $path = PstImport::dir() . "/$upload.pst";
-            clearstatcache();
-            $size = is_file($path) ? filesize($path) : 0;
-            if ($offset !== $size) {
-                throw new HttpError(409, 'conflict', "The upload has $size bytes; send the piece from there.");
+            $out = fopen($path, 'c+b');
+            if ($out === false) {
+                throw new RuntimeException('Cannot open upload file.');
             }
-            $out = fopen($path, $offset === 0 ? 'w' : 'a');
-            $in = fopen($f['tmp_name'], 'r');
-            stream_copy_to_stream($in, $out);
-            fclose($in);
-            fclose($out);
-            clearstatcache();
-            return ['size' => filesize($path)];
+            try {
+                flock($out, LOCK_EX);
+                fseek($out, 0, SEEK_END);
+                $size = (int) ftell($out);
+                if ($offset !== $size) {
+                    throw new HttpError(409, 'conflict', "The upload has $size bytes; send the piece from there.");
+                }
+                $pieceSize = (int) filesize($f['tmp_name']);
+                if ($size + $pieceSize > $maxBytes) {
+                    throw new HttpError(413, 'too_large', 'The uploaded archive exceeds the server limit.');
+                }
+                $in = fopen($f['tmp_name'], 'rb');
+                if ($in === false) {
+                    throw new RuntimeException('Cannot read uploaded piece.');
+                }
+                try {
+                    stream_copy_to_stream($in, $out);
+                } finally {
+                    fclose($in);
+                }
+                fflush($out);
+                fseek($out, 0, SEEK_END);
+                return ['size' => (int) ftell($out)];
+            } finally {
+                flock($out, LOCK_UN);
+                fclose($out);
+            }
         },
     ]);
     $notd->endpoint('start', [

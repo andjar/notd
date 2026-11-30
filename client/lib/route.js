@@ -8,8 +8,11 @@ export function today(d = new Date()) {
 
 /** The route in the address: { title, block, journal } (journal: the journal of all days, not one page). */
 export function route(hash = location.hash) {
-  const m = hash.match(/^#\/page\/([^/]+)(?:\/([0-9a-f-]{36}))?$/);
-  return { title: m ? decodeURIComponent(m[1]) : today(), block: m?.[2] ?? null, journal: !m };
+  const m = hash.match(/^#\/page\/([^/]+)(?:\/([0-9a-fA-F-]{36}))?$/);
+  if (!m) return { title: today(), block: null, journal: true };
+  let title;
+  try { title = decodeURIComponent(m[1]); } catch { title = m[1]; }
+  return { title, block: m[2] ? m[2].toLowerCase() : null, journal: false };
 }
 
 export function pageLink(title, block = null) {
@@ -17,14 +20,19 @@ export function pageLink(title, block = null) {
 }
 
 export function isJournal(title) {
-  return /^\d{4}-\d{2}-\d{2}$/.test(title);
+  const m = String(title ?? '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+  const dt = new Date(y, mo - 1, d);
+  dt.setFullYear(y);
+  return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
 }
 
 /** How a page's title is shown: a day as a date in the reader's language ("Friday 27 November",
     with the year when it is not this year; short: "Fri 27 Nov"), any other title as it is. */
 export function dayLabel(title, { short = false } = {}) {
   if (!isJournal(title)) return title;
-  const d = new Date(title + 'T00:00');
+  const d = new Date(title + 'T12:00');
   if (Number.isNaN(d.getTime())) return title;
   const year = d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' };
   return d.toLocaleDateString(undefined, short ? { weekday: 'short', day: 'numeric', month: 'short', ...year }

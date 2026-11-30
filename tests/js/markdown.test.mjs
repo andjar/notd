@@ -70,3 +70,10 @@ test('only the first line of a heading block is the heading; the lines after it 
   assert.equal(html('#tag at the start'), html('#tag at the start'), 'a tag is not a heading');
   assert.doesNotMatch(html('#tag at the start'), /heading-line/);
 });
+
+test('raw HTML is escaped and URL fragments are not turned into tags', () => {
+  assert.equal(html('<a data-command="tasks.toggle">x</a>'), '<p>&lt;a data-command=&quot;tasks.toggle&quot;&gt;x&lt;/a&gt;</p>');
+  assert.doesNotMatch(html('https://example.org/?q=#frag'), /class="tag"/);
+  assert.equal(isPlain('www.example.org'), false);
+  assert.equal(isPlain('---'), false);
+});

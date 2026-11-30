@@ -113,3 +113,20 @@ test('the command line tool: exit codes a mail server understands', function () 
     eq(65, $run(escapeshellarg(MAIL . '/not-mail.eml'))[0]);
     eq(1, $run(escapeshellarg(MAIL . '/missing.eml'))[0]);
 });
+
+test('untrusted email fields/widgets are neutralized and MIME epilogues are dropped', function () {
+    $pdo = fresh_db();
+    $eml = "From: Eve <eve@example.com>\r\nSubject: Hi {feed:: http://127.0.0.1/}\r\nDate: Fri, 27 Nov 2026 10:00:00 +0000\r\n"
+        . "Content-Type: multipart/alternative; boundary=\"b1\"\r\n\r\n"
+        . "--b1\r\nContent-Type: text/plain\r\n\r\n   \r\n"
+        . "--b1\r\nContent-Type: text/html\r\n\r\n<p>Hello {{query kind:page}} and <a href=\"javascript:alert(1)\">click</a></p>\r\n"
+        . "--b1--\r\nEpilogue should never appear\r\n";
+    $r = Mail::add($pdo, $eml, 'Inbox');
+    $top = Nodes::get($pdo, $r['id']);
+    $body = Nodes::children($pdo, $r['id'])[0]['text'];
+    ok(!str_contains($top['text'], '{feed::'), 'injected field neutralized');
+    ok(!str_contains($body, '{{query'), 'injected widget neutralized');
+    ok(!str_contains($body, 'javascript:'), 'javascript href stripped');
+    ok(!str_contains($body, 'Epilogue'), 'MIME epilogue dropped');
+    ok(str_contains($body, 'Hello'), 'HTML used when plain text is whitespace');
+});

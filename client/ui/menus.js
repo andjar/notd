@@ -17,6 +17,7 @@ class List {
     this.active = 0;
     this.onPick = null;
     this.el.addEventListener('mousedown', (e) => {
+      if (e.button !== 0) return;
       const li = e.target.closest('[data-i]');
       if (li) { e.preventDefault(); this.pick(Number(li.dataset.i)); }
     });
@@ -29,9 +30,12 @@ class List {
     this.active = 0;
     this.draw();
     this.el.hidden = !items.length;
-    if (at) {
-      this.el.style.left = `${Math.max(4, Math.min(at.left, innerWidth - 280))}px`;
-      this.el.style.top = `${Math.min(at.top, innerHeight - 40)}px`;
+    if (at && items.length) {
+      const h = this.el.offsetHeight;
+      const w = Math.max(260, this.el.offsetWidth);
+      const top = at.top + h > innerHeight - 8 && at.top - h - 24 > 8 ? at.top - h - 24 : Math.max(8, Math.min(at.top, innerHeight - h - 8));
+      this.el.style.left = `${Math.max(4, Math.min(at.left, innerWidth - w - 8))}px`;
+      this.el.style.top = `${top}px`;
     }
   }
 
@@ -53,15 +57,18 @@ class List {
       }
       return li;
     }));
+    list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
   }
 
   /** Arrow keys, Enter, Tab and Escape while the list is open. True when the key was used. */
   key(e) {
-    if (this.el.hidden) return false;
+    if (this.el.hidden || e.isComposing) return false;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      if (!this.items.length) return false;
       this.active = (this.active + (e.key === 'ArrowDown' ? 1 : -1) + this.items.length) % this.items.length;
       this.draw();
     } else if (e.key === 'Enter' || e.key === 'Tab') {
+      if (!this.items.length) return false;
       this.pick(this.active);
     } else if (e.key === 'Escape') {
       this.hide();
@@ -101,15 +108,18 @@ export class Palette {
     this.list.el.prepend(this.input);
     this.input.addEventListener('input', () => this.#filter());
     this.input.addEventListener('keydown', (e) => this.list.key(e));
-    this.input.addEventListener('blur', () => setTimeout(() => this.list.hide(), 150));
+    this.input.addEventListener('blur', (e) => {
+      if (this.list.el.contains(e.relatedTarget)) return;
+      setTimeout(() => { if (!this.list.el.contains(document.activeElement)) this.list.hide(); }, 150);
+    });
   }
 
   open(ctx) {
     this.ctx = ctx;
     this.input.value = '';
-    this.#filter();
     this.list.el.hidden = false;
-    this.input.focus();
+    this.input.focus(); // focus first so any active editor finishes and updates context
+    this.#filter();
   }
 
   #filter() {
@@ -126,7 +136,12 @@ export class SlashMenu {
     this.list = new List('slash');
     const root = editor.view.root;
     root.addEventListener('input', () => this.#update());
-    root.addEventListener('keydown', (e) => this.list.key(e), true);
+    root.addEventListener('keydown', (e) => {
+      if (this.list.key(e)) return;
+      if (this.list.open && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End')) {
+        queueMicrotask(() => this.#update());
+      }
+    }, true);
     root.addEventListener('focusout', () => setTimeout(() => {
       if (!document.activeElement?.matches?.('.content[contenteditable]')) this.list.hide();
     }, 150));
@@ -138,6 +153,7 @@ export class SlashMenu {
     if (!content) return this.list.hide();
     const text = readText(content);
     const caret = getCaret(content);
+    if (document.querySelector('.suggest:not([hidden])')) return this.list.hide(); // do not overlap Autocomplete
     const m = text.slice(0, caret).match(/(^|\s)\/([\p{L}\p{N} -]{0,20})$/u);
     if (!m || m[2].endsWith('  ')) return this.list.hide();
     const start = caret - m[2].length - 1;
@@ -145,7 +161,7 @@ export class SlashMenu {
     const items = commands.available(ctx, (c) => c.slash).filter(match(m[2].trim()));
     const r = getSelection().rangeCount ? getSelection().getRangeAt(0).getClientRects()[0] : null;
     const at = r ?? content.getBoundingClientRect();
-    this.list.show(items, (c) => commands.run(c.id, this.#ctx(id, content, start, getCaret(content))), { left: at.left, top: at.bottom + 4 });
+    this.list.show(items, (c) => commands.run(c.id, this.#ctx(id, content, start, Math.max(start, getCaret(content)))), { left: at.left, top: at.bottom + 4 });
   }
 
   /** The context a slash command runs in: insert(text) replaces the typed /word with text. */
@@ -154,29 +170,42 @@ export class SlashMenu {
       id,
       insert: (insert, caretAt = insert.length) => {
         const text = readText(content);
+        const safeEnd = Math.max(start, end);
+        this.editor.checkpoint?.();
         // Taking the /word out entirely also takes the space typed before it.
-        const from = insert === '' && start > 0 && text[start - 1] === ' ' && (end === text.length || text[end] === ' ') ? start - 1 : start;
-        const next = text.slice(0, from) + insert + text.slice(end);
+        const from = insert === '' && start > 0 && text[start - 1] === ' ' && (safeEnd === text.length || text[safeEnd] === ' ') ? start - 1 : start;
+        const next = text.slice(0, from) + insert + text.slice(safeEnd);
         start = from;
         content.textContent = next;
         setCaret(content, start + caretAt);
-        this.editor.outline.edit(id, next);
+        this.editor.outline.edit(id, next, { undoable: true });
+        this.editor.savedText = next;
       },
     };
   }
 }
 
-/** A block's menu: right-click (or long-press) its bullet. */
+/** A block's menu: right-click (or long-press) its bullet, or Shift+F10 / ContextMenu on a block. */
 export class BlockMenu {
   constructor() {
     this.list = new List('block-menu');
+    const openFor = (id, at) => {
+      const items = commands.available(commands.context(id), (c) => c.menu === 'block');
+      this.list.show(items, (c) => commands.run(c.id, { id }), at);
+    };
     document.addEventListener('contextmenu', (e) => {
       const bullet = e.target.closest('.block > .row > .bullet');
       if (!bullet) return;
       e.preventDefault();
-      const id = bullet.closest('.block').dataset.id;
-      const items = commands.available(commands.context(id), (c) => c.menu === 'block');
-      this.list.show(items, (c) => commands.run(c.id, { id }), { left: e.clientX, top: e.clientY });
+      openFor(bullet.closest('.block').dataset.id, { left: e.clientX, top: e.clientY });
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'ContextMenu' && !(e.key === 'F10' && e.shiftKey)) return;
+      const block = document.activeElement?.closest?.('.block');
+      if (!block?.dataset.id) return;
+      e.preventDefault();
+      const r = (block.querySelector(':scope > .row > .bullet') ?? block).getBoundingClientRect();
+      openFor(block.dataset.id, { left: r.left, top: r.bottom + 4 });
     });
     document.addEventListener('pointerdown', (e) => { if (!this.list.el.contains(e.target)) this.list.hide(); });
     addEventListener('keydown', (e) => this.list.key(e), true);

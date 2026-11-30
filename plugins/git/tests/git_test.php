@@ -39,3 +39,19 @@ test('the commit job exports and commits; history lists versions; restore brings
     eq('not_found', throws(fn() => GitHistory::version('Nowhere', $h[0]['commit']), HttpError::class)->codeName);
     eq([], GitHistory::history('Nowhere'));
 });
+
+test('git restore preserves file: links', function () {
+    [$pdo, $p, $a] = git_book();
+    $tmp = tempnam(sys_get_temp_dir(), 'notd-gitf');
+    file_put_contents($tmp, 'attachment');
+    $f = Files::store($pdo, $tmp, 'doc.txt');
+    unlink($tmp);
+    Ops::apply($pdo, [['op' => 'edit', 'id' => $a, 'text' => "See [doc.txt](file:{$f['id']})"]]);
+    GitHistory::commit();
+    $h = GitHistory::history('Diary');
+    Ops::apply($pdo, [['op' => 'edit', 'id' => $a, 'text' => 'changed']]);
+    sleep(1);
+    GitHistory::commit();
+    GitHistory::restore($pdo, 'Diary', $h[0]['commit']);
+    eq(["See [doc.txt](file:{$f['id']})"], array_column(Read::page($pdo, 'Diary')['blocks'], 'text'));
+});

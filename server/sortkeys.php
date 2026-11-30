@@ -67,7 +67,7 @@ final class SortKeys
 
     public static function isValid(mixed $key): bool
     {
-        if (!is_string($key) || $key === '' || $key === self::SMALLEST_INTEGER) {
+        if (!is_string($key) || $key === '' || strlen($key) > 512 || $key === self::SMALLEST_INTEGER) {
             return false;
         }
         if (strspn($key, self::DIGITS) !== strlen($key)) {
@@ -177,7 +177,7 @@ final class SortKeys
             if ($res === null) {
                 throw new \RuntimeException('keyBetween: cannot decrement any more');
             }
-            return $res;
+            return $res === self::SMALLEST_INTEGER ? $res . self::midpoint('', null) : $res;
         }
         if ($b === null) {
             $ia = self::integerPart($a);

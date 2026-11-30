@@ -44,7 +44,7 @@ export function activate(notd) {
       const input = Object.assign(document.createElement('input'), { type: 'file', multiple: true, accept: `.eml,.msg,${MAIL_TYPES.join(',')}` });
       input.addEventListener('change', async () => {
         for (const f of input.files) await add(f, { page: ctx?.page }).catch((e) => notd.notice(`${f.name}: ${e.message}`, { error: true }));
-        window.notd?.feed?.poll();
+        notd.sync();
       }, { once: true });
       input.click();
     },

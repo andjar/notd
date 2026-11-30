@@ -83,7 +83,7 @@ final class OutlookMsg
         foreach ($headers['cc'] ?? [] as $v) {
             $cc = [...$cc, ...MailMessage::addresses($v)];
         }
-        if (!isset($headers['to'])) {
+        if ($to === [] && $cc === []) {
             foreach ($recipients as $r) {
                 $who = ['name' => $r->string(0x3001) ?? '', 'email' => $r->string(0x39FE) ?? self::smtp($r->string(0x3003), $r->string(0x3002)) ?? ''];
                 $type = $r->int(0x0C15);                                    // PidTagRecipientType: 1 To, 2 Cc, 3 Bcc
@@ -240,8 +240,12 @@ final class MsgProperties implements MessageProperties
         if ($ticks <= 0) {
             return null;
         }
-        $at = new DateTimeImmutable('@' . (intdiv($ticks, 10_000_000) - 11_644_473_600));
-        return $at->setTimezone(new DateTimeZone(date_default_timezone_get()));
+        try {
+            $at = new DateTimeImmutable('@' . (intdiv($ticks, 10_000_000) - 11_644_473_600));
+            return $at->setTimezone(new DateTimeZone(date_default_timezone_get()));
+        } catch (Throwable) {
+            return null;
+        }
     }
 
     private function raw(int $id, int $type): ?string

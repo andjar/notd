@@ -30,4 +30,5 @@ test('rewriteLinks follows a rename, whatever the case, and leaves the rest', ()
   assert.equal(rewriteLinks('#idea', 'idea', 'thought'), '#thought');
   assert.equal(rewriteLinks('{{embed [[Østfold]]}} [[Other]]', 'østfold', 'Viken'), '{{embed [[Viken]]}} [[Other]]');
   assert.equal(rewriteLinks('C#idea', 'idea', 'x'), 'C#idea');
+  assert.equal(rewriteLinks('`[[idea]]` {tags:: idea, other}', 'idea', 'spark'), '`[[idea]]` {tags:: spark, other}');
 });

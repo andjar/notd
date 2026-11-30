@@ -17,13 +17,26 @@ function fresh_db(): PDO
 
 function remove_tree(string $dir): void
 {
+    Db::$shared = null;
     if (!is_dir($dir)) {
         return;
     }
     foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($dir, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST) as $f) {
-        $f->isDir() ? rmdir($f->getPathname()) : unlink($f->getPathname());
+        try {
+            if ($f->isDir()) {
+                @rmdir($f->getPathname());
+            } else {
+                @chmod($f->getPathname(), 0666);
+                @unlink($f->getPathname());
+            }
+        } catch (Throwable) {
+            // Windows may hold a brief handle on SQLite during shutdown
+        }
     }
-    rmdir($dir);
+    try {
+        @rmdir($dir);
+    } catch (Throwable) {
+    }
 }
 
 function db_file(PDO $pdo): string

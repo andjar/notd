@@ -122,23 +122,33 @@ final class Http
             readfile(dirname(__DIR__) . '/client/index.html');
             return;
         }
+        $runJobs = false;
         try {
             if ($method === 'GET' && preg_match('#^/plugins/([a-z0-9][a-z0-9_-]*)/(.+)$#', $path, $m)) {
                 require_once __DIR__ . '/core.php';
+                Auth::check('GET', 'plugin_file');
                 Plugins::file($m[1], rawurldecode($m[2]))->send();
                 return;
             }
             $data = self::dispatch($method, $path, new Request($method, $_GET, (string) file_get_contents('php://input'), $_FILES, $_POST));
             $data instanceof FileResponse ? $data->send() : self::send(200, $data);
-            if (class_exists(Jobs::class, false) && (Jobs::queuedNow() || Jobs::due(Db::get()))) {
-                self::finishResponse();
-                Jobs::work(Db::get());                  // outside effects run once the answer is out
-            }
+            $runJobs = class_exists(Jobs::class, false)
+                && class_exists(Plugins::class, false) && !Plugins::safe()
+                && Auth::status()['authenticated']
+                && (Jobs::queuedNow() || Jobs::due(Db::get()));
         } catch (HttpError $e) {
             self::send($e->status, ['error' => ['code' => $e->codeName, 'message' => $e->getMessage()]]);
         } catch (Throwable $e) {
             error_log('notd: ' . $e);
             self::send(500, ['error' => ['code' => 'internal', 'message' => 'Internal error; see the server log.']]);
+        }
+        if ($runJobs) {
+            try {
+                self::finishResponse();
+                Jobs::work(Db::get());                  // outside effects run once the answer is out
+            } catch (Throwable $e) {
+                error_log('notd: jobs: ' . $e);
+            }
         }
     }
 
@@ -150,7 +160,9 @@ final class Http
         self::requireExtensions();
         require_once __DIR__ . '/core.php';
         Auth::check($method, $m[1]);
-        Plugins::load(Db::get());
+        if (!in_array($m[1], AUTH_OPEN, true)) {
+            Plugins::load(Db::get());
+        }
         $file = __DIR__ . '/api/' . $m[1] . '.php';
         $handlers = str_contains($m[1], '.') ? (Plugins::$endpoints[$m[1]] ?? null) : (is_file($file) ? require $file : null);
         if ($handlers === null) {

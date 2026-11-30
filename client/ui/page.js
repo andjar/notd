@@ -22,17 +22,48 @@ import { mountQuery } from './query.js';
 import { showView } from './view.js';
 import { layouts } from '../lib/layouts.js';
 import { notice } from '../lib/notice.js';
+import { forgetCached } from '../lib/cache.js';
+import { remote } from '../lib/remote.js';
 
 export const outbox = new Outbox({
   send: (ops) => api.ops(ops),
   onStatus: (status, size) => document.dispatchEvent(new CustomEvent('notd:saving', {
     detail: { pending: size, offline: status === 'offline' || status === 'error' },
   })),
-  onRejected: (e) => { console.error('The server refused changes:', e.message); for (const s of live) s.reload(); },
+  onApplied: (data, sent) => {
+    forgetCached();
+    if (data?.clock) {
+      for (const s of live) {
+        for (const op of sent) {
+          const n = s.outline.model.get(op.id);
+          if (n) n.clock = data.clock;
+        }
+      }
+    }
+  },
+  onAuthExpired: () => document.dispatchEvent(new CustomEvent('notd:auth-expired')),
+  onRejected: async (e, sent) => {
+    console.error('The server refused changes:', e.message);
+    const conflict = e?.code === 'conflict' && sent?.length === 1 && sent[0]?.op === 'edit';
+    if (conflict) {
+      const op = sent[0];
+      const screen = [...live].find((s) => s.outline.model.has(op.id));
+      const parent = screen?.outline.model.get(op.id)?.parent ?? null;
+      for (const s of live) await s.reload();
+      if (screen && parent && (parent === screen.page?.id || screen.outline.model.has(parent))) {
+        screen.outline.create({ parent, after: screen.outline.model.has(op.id) ? op.id : null, text: `Conflict copy: ${op.text}` });
+        notice('That note changed on another device — your edit was saved as a conflict copy.', { error: true });
+        return;
+      }
+    }
+    notice(`Changes could not be saved: ${e.message}`, { error: true });
+    for (const s of live) s.reload();
+  },
 });
 addEventListener('online', () => outbox.retryNow());
 
 const live = new Set();
+remote.setScreenFinder((id) => [...live].find((s) => s.outline.model.has(id))?.outline ?? null);
 
 /** The page screens on show (one page, or the days of the journal). */
 export function liveScreens() { return [...live]; }
@@ -54,19 +85,24 @@ export class PageScreen {
     this.selection = new Selection(this);  // blocks selected to act on together
     this.page = null;
     this.title = null;
+    this.zoom = null;
+    this.abort = new AbortController();
     live.add(this);
-    acceptFiles(this);                      // files pasted into, or dropped onto, this page
-    root.addEventListener('paste', (e) => pasteBlocks(this, e));   // blocks, or a Markdown outline, as blocks
+    acceptFiles(this, this.abort.signal);                      // files pasted into, or dropped onto, this page
+    root.addEventListener('paste', (e) => pasteBlocks(this, e), { signal: this.abort.signal });   // blocks, or a Markdown outline, as blocks
   }
 
   /** Stops using this screen (another page or the journal took its place). */
   dispose() {
     if (this.editor?.editing) this.editor.finish();
+    this.abort.abort();
     this.autocomplete?.close();
     this.autocomplete?.box.remove();
     this.slash?.list.el.remove();
     live.delete(this);
+    this.page = null;
     this.title = null;
+    this.zoom = null;
   }
 
   /** Shows the page with this title; with a block id, zoomed into that block. */
@@ -77,21 +113,22 @@ export class PageScreen {
     try {
       data = await api.page(title, block ?? undefined);
     } catch (e) {
-      if (this.title !== title) return;
+      if (this.title !== title || this.zoom !== block) return;
       if (e instanceof ApiError && e.code === 'not_found') return this.#missing(title);
       render(html`<p class="missing">The page could not be loaded: ${e.message}</p>`, this.root);
       return;
     }
-    if (this.title !== title) return; // another page was asked for meanwhile
+    if (this.title !== title || this.zoom !== block) return; // another page or zoom was asked for meanwhile
     this.#draw(data);
   }
 
   reload() { if (this.title) this.show(this.title, this.zoom); }
 
-  /** Changes from the feed: blocks of this page are merged; is this page itself renamed or deleted? */
+  /** Changes from the feed: blocks of this page are merged (parents before children); is this page itself renamed or deleted? */
   fromFeed(changes) {
     if (!this.page) return null;
     let event = null;
+    const blocks = [];
     for (const c of changes) {
       if (c.id === this.page.id) {
         if (!c.node) event = { deleted: true };
@@ -99,8 +136,29 @@ export class PageScreen {
         continue;
       }
       if (!c.node) { this.outline.fromServer({ id: c.id }, true); continue; }
-      const here = this.bodied || this.big ? this.outline.model.has(c.node.parent) : c.node.page === this.page.id;   // only part of the page is loaded
-      if (c.node.kind === 'block' && (here || this.outline.model.has(c.id))) this.outline.fromServer(c.node);
+      if (c.node.kind === 'block') blocks.push(c.node);
+    }
+    // Topological passes so a child arriving before its parent in a deduplicated feed is never orphaned.
+    let pending = blocks;
+    for (let pass = 0; pass < 6 && pending.length; pass++) {
+      const next = [];
+      let progress = false;
+      for (const node of pending) {
+        const partial = this.bodied || this.big || !!this.zoom;
+        const parentKnown = node.parent === this.page.id ? !partial : this.outline.model.has(node.parent);
+        const already = this.outline.model.has(node.id);
+        if (parentKnown || already) {
+          const here = partial ? parentKnown : node.page === this.page.id;
+          if (here || already) { this.outline.fromServer(node); progress = true; }
+        } else if (node.page === this.page.id && !partial) {
+          next.push(node);
+        }
+      }
+      if (!progress) {
+        for (const node of next) this.outline.fromServer(node);
+        break;
+      }
+      pending = next;
     }
     return event;
   }
@@ -129,7 +187,7 @@ export class PageScreen {
     this.autocomplete?.close();
     this.autocomplete?.box.remove();
     this.autocomplete = new Autocomplete(this.editor);
-    new Drag(this.view, this.outline);
+    new Drag(this.view, this.outline, this.abort.signal);
     this.slash?.list.el.remove();
     this.slash = new SlashMenu(this.editor);
     const opened = zoom && this.outline.model.get(zoom);
@@ -226,9 +284,18 @@ export class PageScreen {
   }
 
   async #create(title) {
-    await api.ops([{ op: 'create', kind: 'page', id: newId(), title }]);
-    this.show(title);
+    if (this.#creating) return;
+    this.#creating = true;
+    try {
+      await api.ops([{ op: 'create', kind: 'page', id: newId(), title }]);
+      this.show(title);
+    } catch (e) {
+      notice(`Could not create page: ${e.message}`, { error: true });
+    } finally {
+      this.#creating = false;
+    }
   }
+  #creating = false;
 }
 
 export { isJournal };

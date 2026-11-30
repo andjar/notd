@@ -14,18 +14,20 @@ export const host = {
 };
 
 export async function loadPlugins(notd) {
-  if (SAFE) return host;
   let data;
   try { data = await api.plugins(); } catch (e) { console.warn('plugins:', e.message); return host; }
   host.list = data.plugins;
+  if (SAFE) return host; // list stays populated so broken plugins can be switched off in safe mode
   for (const p of data.plugins) {
     if (!p.enabled || p.problem) continue;
+    const links = [];
     for (const href of p.styles) {
       const link = document.createElement('link');
       link.rel = 'stylesheet';
       link.href = href;
       link.dataset.plugin = p.name;
       document.head.append(link);
+      links.push(link);
     }
     if (!p.browser) { host.active.add(p.name); continue; }
     try {
@@ -33,6 +35,7 @@ export async function loadPlugins(notd) {
       if (typeof mod.activate === 'function') await mod.activate(notd.forPlugin(p.name));
       host.active.add(p.name);
     } catch (e) {
+      for (const link of links) link.remove(); // do not leave broken plugin styles active
       host.failed.set(p.name, e.message);
       console.error(`plugin ${p.name}:`, e);
     }

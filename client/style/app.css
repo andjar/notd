@@ -18,7 +18,7 @@ a { color: var(--accent); }
 [hidden] { display: none !important; }
 ::selection { background: var(--accent-soft); }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.icon svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 
 .app {
   display: grid;
@@ -31,6 +31,7 @@ svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; strok
 .app:has(> .right:empty), .app.no-right { grid-template-columns: var(--left-w) minmax(0, 1fr) 0; }
 .app.no-left:has(> .right:empty), .app.no-left.no-right { grid-template-columns: 0 minmax(0, 1fr) 0; }
 .app.no-left > .left, .app.no-right > .right, .app > .right:empty { visibility: hidden; }
+.app:has(> .right:empty) [data-toggle="right"] { display: none; }
 
 .left, .right { background: var(--bg-soft); min-width: 0; }
 .left { grid-area: left; display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--border); }
@@ -164,7 +165,7 @@ svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; strok
   .app { grid-template-columns: 0 minmax(0, 1fr) 0 !important; }  /* over the :has() rules above */
   .app > .left, .app > .right {
     position: fixed;
-    top: var(--bar-h);
+    top: calc(var(--bar-h) + env(safe-area-inset-top));
     bottom: 0;
     width: min(85vw, 20rem);
     z-index: 10;
@@ -176,6 +177,13 @@ svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; strok
   .app > .left { left: 0; transform: translateX(-100%); }
   .app > .right { right: 0; transform: translateX(100%); }
   .app.show-left > .left, .app.show-right > .right:not(:empty) { visibility: visible; transform: none; }
+  .app.show-left > .main::after, .app.show-right > .main::after {
+    content: "";
+    position: fixed;
+    inset: calc(var(--bar-h) + env(safe-area-inset-top)) 0 0 0;
+    background: rgb(0 0 0 / 0.25);
+    z-index: 9;
+  }
   .main { padding: 1.75rem 1rem 40vh 0.5rem; }
   .main .page-title { --title-size: 1.7rem; }   /* over the size set below */
 }
@@ -214,7 +222,7 @@ svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; strok
   border-radius: 8px;
   background: var(--bg-soft) no-repeat 0.6rem 50% / 0.95rem
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='none' stroke='%23878b92' stroke-width='1.75' stroke-linecap='round'%3E%3Ccircle cx='8.5' cy='8.5' r='5.5'/%3E%3Cpath d='m13 13 4 4'/%3E%3C/svg%3E");
-  outline: none;
+  outline: 2px solid transparent;
   transition: border-color 0.12s, background-color 0.12s;
 }
 .search input::placeholder { color: var(--fg-faint); }
@@ -238,7 +246,7 @@ svg { width: 1.125rem; height: 1.125rem; fill: none; stroke: currentColor; strok
 .search-results .snippet { color: var(--fg-soft); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 0.05em; }
 
-.suggest { position: fixed; z-index: 30; min-width: 14rem; max-width: 24rem; }
+.suggest { position: fixed; z-index: 65; min-width: 14rem; max-width: 24rem; max-height: 50vh; overflow: auto; }
 .suggest li { padding: 0.3rem 0.6rem; border-radius: var(--radius); cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .suggest li.active { background: var(--accent-soft); }
 .suggest-note { float: right; margin-left: 1rem; color: var(--fg-faint); font-size: 0.8em; line-height: 1.6; }
@@ -340,7 +348,7 @@ body.has-toolbar .main { padding-bottom: 50vh; }
   border: 0;
   border-bottom: 1px solid var(--border);
   background: var(--bg);
-  outline: none;
+  outline: 2px solid transparent;
 }
 .menu.palette input::placeholder { color: var(--fg-faint); }
 
@@ -372,7 +380,7 @@ body.has-toolbar .main { padding-bottom: 50vh; }
 .datepicker-grid button.other { color: var(--fg-faint); }
 .datepicker-grid button.today { box-shadow: inset 0 0 0 1px var(--accent); }
 .datepicker-grid button.chosen { background: var(--accent); color: var(--bg); }
-.datepicker-grid button:hover, .datepicker-grid button[aria-selected="true"] { background: var(--bg-soft); }
+.datepicker-grid button:hover, .datepicker-grid button[aria-selected="true"] { background: var(--bg-hover); box-shadow: inset 0 0 0 1px var(--border); }
 .datepicker-grid button.chosen[aria-selected="true"], .datepicker-grid button.chosen:hover { background: var(--accent); }
 .field-date { cursor: pointer; }
 .field-date:hover { box-shadow: inset 0 0 0 1px var(--accent); }

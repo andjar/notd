@@ -6,7 +6,7 @@ import { panels } from './lib/panels.js';
 import { gate } from './ui/gate.js';
 import { route, pageLink } from './lib/route.js';
 import { searchPanel } from './panels/search.js';
-import { PageScreen, liveScreens } from './ui/page.js';
+import { PageScreen, liveScreens, outbox } from './ui/page.js';
 import { Feed } from './lib/feed.js';
 import { Toolbar } from './ui/toolbar.js';
 import { loadPlugins } from './lib/plugins.js';
@@ -25,10 +25,15 @@ import { notice } from './lib/notice.js';
 import { addFileHandler } from './ui/attach.js';
 import { favouritesPanel, recentPanel, calendarPanel, statusPanel, headerPanel } from './panels/sidebar.js';
 import { layouts } from './lib/layouts.js';
-import { registerCoreLayouts } from './layouts.js';
+import { registerCoreLayouts, datedField } from './layouts.js';
 import { showView } from './ui/view.js';
-import { renderText } from './ui/text.js';
+import { renderText, forgetNodes } from './ui/text.js';
 import { activeSelection } from './ui/selection.js';
+import { getField, setField } from './lib/fields.js';
+import { html, render, unsafeHTML } from './lib/html.js';
+import { pickDate, askDate } from './ui/datepicker.js';
+
+const pluginApi = Object.freeze({ ...api });
 
 export const notd = {
   api,
@@ -38,23 +43,41 @@ export const notd = {
     return Object.freeze({
       version: 1,
       plugin: name,
-      api,
-      panels: { register: (p) => panels.register({ ...p, id: `${name}:${p.id}` }), refresh: (slot) => panels.refresh(panels.context, slot) },
+      api: pluginApi,
+      sync: () => notd.feed?.poll(),
+      screen: Object.freeze({ reload: () => notd.screen?.reload?.() }),
+      fields: Object.freeze({ getField, setField }),
+      html: Object.freeze({ html, render, unsafeHTML }),
+      datepicker: Object.freeze({ pickDate, askDate }),
+      remote: Object.freeze({
+        remember: (nodes) => remote.remember(nodes),
+        edit: (id, text, opts) => remote.edit(id, text, opts),
+        editMany: (changes, opts) => remote.editMany(changes, opts),
+      }),
+      panels: Object.freeze({
+        register: (p) => panels.register({ ...p, id: `${name}:${p.id}` }),
+        refresh: (slot) => panels.refresh(panels.context, slot),
+      }),
       go: (title, block) => notd.go(title, block),
-      syntax: { register: (spec) => addSyntax({ ...spec, name: `${name}_${spec.name}` }) },
-      commands: {
+      syntax: Object.freeze({ register: (spec) => addSyntax({ ...spec, name: `${name}_${spec.name}` }) }),
+      commands: Object.freeze({
         register: (c) => commands.register({ ...c, id: c.id.startsWith(name + '.') ? c.id : `${name}.${c.id}` }),
         run: (id, extra) => commands.run(id, extra),
+      }),
+      on: (event, fn) => {
+        const handler = (e) => fn(e.detail);
+        document.addEventListener('notd:' + event, handler);
+        return () => document.removeEventListener('notd:' + event, handler);
       },
-      on: (event, fn) => document.addEventListener('notd:' + event, (e) => fn(e.detail)),
       notice: (text, options) => notice(text, options),
-      files: { register: (handler) => addFileHandler(handler) },
-      layouts: {
+      files: Object.freeze({ register: (handler) => addFileHandler(handler) }),
+      layouts: Object.freeze({
         kind: (k) => layouts.kind({ ...k, id: `${name}.${k.id}` }),
         view: (v) => layouts.view({ ...v, id: `${name}.${v.id}` }),
         remove: (id) => layouts.remove(`${name}.${id}`),
         show: (el, view, ctx = {}) => showView(el, view, { renderText, ...ctx }),
-      },
+        datedField: (key, label) => datedField(key, label),
+      }),
     });
   },
 };
@@ -62,19 +85,40 @@ window.notd = notd;
 
 const app = document.getElementById('app');
 
+const narrow = matchMedia('(max-width: 899px)');
+function syncToggles() {
+  for (const button of app.querySelectorAll('[data-toggle]')) {
+    const side = button.dataset.toggle;
+    const open = narrow.matches ? app.classList.contains('show-' + side) : !app.classList.contains('no-' + side);
+    button.setAttribute('aria-expanded', String(open));
+  }
+}
+
 function setupFrame() {
   for (const button of app.querySelectorAll('[data-toggle]')) {
     button.addEventListener('click', () => {
       const side = button.dataset.toggle;
-      if (matchMedia('(max-width: 899px)').matches) {
+      if (narrow.matches) {
         app.classList.toggle('show-' + side);
         app.classList.remove('show-' + (side === 'left' ? 'right' : 'left'));
       } else {
         app.classList.toggle('no-' + side);
       }
+      syncToggles();
     });
   }
-  app.querySelector('.main').addEventListener('click', () => app.classList.remove('show-left', 'show-right'));
+  const closeDrawers = () => {
+    if (!app.classList.contains('show-left') && !app.classList.contains('show-right')) return false;
+    app.classList.remove('show-left', 'show-right');
+    syncToggles();
+    return true;
+  };
+  app.querySelector('.main').addEventListener('click', closeDrawers);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && closeDrawers()) e.preventDefault();
+  });
+  narrow.addEventListener('change', syncToggles);
+  syncToggles();
   try {
     const theme = localStorage.getItem('notd.theme');
     if (theme) document.documentElement.dataset.theme = theme;
@@ -84,6 +128,7 @@ function setupFrame() {
 async function show() {
   const r = route();
   app.classList.remove('show-left', 'show-right');
+  syncToggles();
   document.title = `${r.title} · notd`;
   panels.refresh({ ...panels.context, route: r, page: null });
   document.dispatchEvent(new CustomEvent('notd:route', { detail: r }));
@@ -105,6 +150,7 @@ async function start() {
     statusPanel(), pluginsPanel(), safeModePanel()]) panels.register(p);
   document.addEventListener('notd:route', (e) => {
     forgetPages();
+    remote.clear();
     notd.screen?.dispose();
     const root = document.getElementById('page');
     root.replaceChildren();
@@ -113,19 +159,36 @@ async function start() {
   });
   document.addEventListener('notd:page', (e) => panels.refresh({ ...panels.context, page: e.detail.page }));
   document.addEventListener('notd:renamed', (e) => { forgetPages(); forgetCached(); go(e.detail.to); });
-  notd.feed = new Feed({ onChanges: (changes) => {
-    forgetCached();                         // cached reads (favourites, calendar days) may be stale now
-    document.dispatchEvent(new CustomEvent('notd:changes', { detail: { changes } }));   // queries on screen run again
-    if (changes.some((c) => !c.node || (c.node.kind === 'page' && c.node.title?.toLowerCase().startsWith(TEMPLATES)))) syncTemplates();
-    for (const screen of liveScreens()) {
-      const event = screen.fromFeed(changes);
-      if (event?.renamed && screen.announce) go(event.renamed);
-      if (event?.deleted && screen.announce) screen.reload();
+  let reauthing = false;
+  document.addEventListener('notd:auth-expired', async () => {
+    if (reauthing) return;
+    reauthing = true;
+    try {
+      const s = await api.ping();
+      if (!s.authenticated) await gate(s);
+      outbox.retryNow();
+    } catch { /* user still offline */ } finally {
+      reauthing = false;
     }
-    panels.refresh(panels.context, 'page.after');
-    panels.refresh(panels.context, 'app.left');
-  } });
+  });
+  notd.feed = new Feed({
+    onReset: () => { forgetCached(); forgetNodes(); for (const s of liveScreens()) s.reload(); },
+    onChanges: (changes) => {
+      forgetCached();                         // cached reads (favourites, calendar days) may be stale now
+      forgetNodes();                          // embedded blocks and block refs may have changed
+      document.dispatchEvent(new CustomEvent('notd:changes', { detail: { changes } }));   // queries on screen run again
+      if (changes.some((c) => !c.node || c.node.kind === 'page')) syncTemplates();
+      for (const screen of liveScreens()) {
+        const event = screen.fromFeed(changes);
+        if (event?.renamed && screen.announce) go(event.renamed);
+        if (event?.deleted) screen.reload();
+      }
+      panels.refresh(panels.context, 'page.after');
+      panels.refresh(panels.context, 'app.left');
+    },
+  });
   notd.feed.start();
+  outbox.flushSoon();                         // send any edits saved to localStorage before a reload
   notd.toolbar = new Toolbar();
   notd.commands = commands;
   commands.setContext((id, element) => {

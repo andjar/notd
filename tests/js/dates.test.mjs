@@ -48,4 +48,5 @@ test('a time after the date, or alone for today', () => {
   assert.equal(dateValue({ day: '2026-12-04', time: '14:00' }), '2026-12-04 14:00');
   assert.equal(addDays('2026-03-28', 1), '2026-03-29', 'across a clock change');
   assert.equal(addDays('2027-01-31', 1, 'm'), '2027-02-28', 'the last of a shorter month');
+  assert.equal(day('next month'), null, 'month does not falsely match Monday');
 });

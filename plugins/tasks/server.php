@@ -7,9 +7,12 @@ declare(strict_types=1);
 
 return function (PluginApi $notd): void {
     $notd->indexer(function (string $text): array {
-        return preg_match('/^(TODO|DOING|WAITING|DONE|CANCELLED) /', $text, $m) ? [['status', strtolower($m[1])]] : [];
+        return preg_match('/^(?:#{1,3} )?(TODO|DOING|WAITING|DONE|CANCELLED) /', $text, $m) ? [['status', strtolower($m[1])]] : [];
     });
     $notd->filter('task', function (string $op, string $value): array {
+        if ($op !== ':' && $op !== '!=') {
+            throw new HttpError(400, 'bad_query', 'task: only supports : and !=.');
+        }
         $states = match (strtolower($value)) {
             'open' => ['todo', 'doing', 'waiting'],
             'any', 'all' => ['todo', 'doing', 'waiting', 'done', 'cancelled'],
@@ -17,7 +20,7 @@ return function (PluginApi $notd): void {
             default => throw new HttpError(400, 'bad_query', 'task: takes open, todo, doing, waiting, done, cancelled or any.'),
         };
         $in = implode(',', array_fill(0, count($states), '?'));
-        $sql = "n.id IN (SELECT node_id FROM fields WHERE key = 'status' AND value IN ($in))";
+        $sql = "n.id IN (SELECT node_id FROM fields WHERE key = 'status' AND value_key IN ($in))";
         return [$op === '!=' ? "NOT $sql" : $sql, $states];
     });
 };

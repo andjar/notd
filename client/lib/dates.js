@@ -25,9 +25,13 @@ export function addDays(day, n, unit = 'd') {
 }
 
 const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const WEEKDAY_FULL = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const valid = (y, m, d) => { const t = new Date(y, m - 1, d); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; };
+const MONTH_FULL = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const valid = (y, m, d) => { const t = new Date(y, m - 1, d); t.setFullYear(y); return t.getFullYear() === y && t.getMonth() === m - 1 && t.getDate() === d; };
 const year = (y) => (y === undefined ? null : y.length === 2 ? 2000 + Number(y) : Number(y));
+const matchWeekday = (w) => { const i = WEEKDAYS.indexOf(w); return i >= 0 ? i : WEEKDAY_FULL.indexOf(w); };
+const matchMonth = (w) => { const i = MONTHS.indexOf(w); return i >= 0 ? i : (w === 'sept' ? 8 : MONTH_FULL.indexOf(w)); };
 
 /**
  * What a typed date means, from the day `today` ("2026-11-29"): { day: "2026-12-04", time: "14:00" | null },
@@ -48,22 +52,24 @@ function dayOf(s, today) {
   if (s === 'yesterday') return addDays(today, -1);
   let m = s.match(/^(?:in )?\+?(\d{1,3}) ?(d|w|m|days?|weeks?|months?)?$/);
   if (m && (s.startsWith('+') || m[2] || s.startsWith('in '))) return addDays(today, Number(m[1]), (m[2] ?? 'd')[0]);
-  m = s.match(/^(next )?([a-z]{3})[a-z]*$/);
-  if (m && WEEKDAYS.includes(m[2])) {
-    const ahead = (WEEKDAYS.indexOf(m[2]) - dayDate(today).getDay() + 7) % 7;
+  m = s.match(/^(next )?([a-z]+)$/);
+  const wd = m ? matchWeekday(m[2]) : -1;
+  if (wd >= 0) {
+    const ahead = (wd - dayDate(today).getDay() + 7) % 7;
     return addDays(today, m[1] ? ahead + 7 : ahead);        // "fri": this coming Friday (today, on a Friday); "next fri": a week after
   }
   if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) return ymd(Number(m[1]), Number(m[2]), Number(m[3]));
   if ((m = s.match(/^(\d{1,2})[./](\d{1,2})(?:[./](\d{2}|\d{4}))?\.?$/))) return ymd(year(m[3]) ?? Number(today.slice(0, 4)), Number(m[2]), Number(m[1]));
-  m = s.match(/^(\d{1,2})\.? ([a-z]{3})[a-z]*\.?(?: (\d{4}))?$/) ?? s.match(/^([a-z]{3})[a-z]*\.? (\d{1,2})(?:,? (\d{4}))?$/);
+  m = s.match(/^(\d{1,2})\.? ([a-z]+)\.?(?: (\d{4}))?$/) ?? s.match(/^([a-z]+)\.? (\d{1,2})(?:,? (\d{4}))?$/);
   if (m) {
     const [d, mon] = /^\d/.test(m[1]) ? [m[1], m[2]] : [m[2], m[1]];
-    if (MONTHS.includes(mon)) return ymd(year(m[3]) ?? Number(today.slice(0, 4)), MONTHS.indexOf(mon) + 1, Number(d));
+    const mi = matchMonth(mon);
+    if (mi >= 0) return ymd(year(m[3]) ?? Number(today.slice(0, 4)), mi + 1, Number(d));
   }
   return null;
 }
 
-const ymd = (y, m, d) => (valid(y, m, d) ? `${y}-${pad(m)}-${pad(d)}` : null);
+const ymd = (y, m, d) => (valid(y, m, d) ? `${String(y).padStart(4, '0')}-${pad(m)}-${pad(d)}` : null);
 
 /** The field value for a day and an optional time: "2026-12-04" or "2026-12-04 14:00". */
 export const dateValue = ({ day, time }) => (time ? `${day} ${time}` : day);

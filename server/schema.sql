@@ -23,6 +23,8 @@ CREATE TABLE IF NOT EXISTS nodes (
 );
 CREATE INDEX IF NOT EXISTS nodes_children ON nodes (parent_id, sort_key);
 CREATE INDEX IF NOT EXISTS nodes_page ON nodes (page_id);
+CREATE INDEX IF NOT EXISTS nodes_updated ON nodes (updated DESC, id);
+CREATE INDEX IF NOT EXISTS nodes_kind_title ON nodes (kind, title_key);
 CREATE UNIQUE INDEX IF NOT EXISTS nodes_title ON nodes (title_key) WHERE title_key IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS fields (
@@ -87,3 +89,4 @@ CREATE TABLE IF NOT EXISTS jobs (
   output   TEXT NOT NULL DEFAULT ''            -- the end of what it printed, or why it failed
 );
 CREATE UNIQUE INDEX IF NOT EXISTS jobs_waiting_key ON jobs (key) WHERE status = 'waiting' AND key IS NOT NULL;
+CREATE INDEX IF NOT EXISTS jobs_due ON jobs (status, run_after, id);

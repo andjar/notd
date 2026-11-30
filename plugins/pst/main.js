@@ -10,8 +10,21 @@ const count = (n, one, many) => `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
 export function activate(notd) {
   let running = false;
+  let activeId = null;
+  let cancelled = false;
 
   const say = (text, opts = {}) => notd.notice(text, opts);
+
+  async function cancelImport(id = activeId) {
+    if (!id) { say('No Outlook archive import is running.'); return; }
+    cancelled = true;
+    try {
+      await notd.api.post('pst.cancel', { id });
+      say('Cancelled the Outlook archive import.');
+    } catch (e) {
+      say(`Could not cancel import: ${e.message}`, { error: true });
+    }
+  }
 
   notd.layouts.kind({ id: 'folder', match: (page) => page.title.startsWith('Outlook archive/') });
   notd.layouts.view({
@@ -25,13 +38,19 @@ export function activate(notd) {
   /** Steps through an import until it is done. */
   async function run(status) {
     running = true;
+    activeId = status.id;
+    cancelled = false;
     try {
-      while (!status.finished) {
-        say(`Importing ${status.name}: ${status.done.toLocaleString()} of ${status.total.toLocaleString()} items`, { sticky: true });
+      while (!status.finished && !cancelled) {
+        say(`Importing ${status.name}: ${status.done.toLocaleString()} of ${status.total.toLocaleString()} items`, {
+          sticky: true,
+          action: { label: 'Cancel', run: () => cancelImport(status.id) },
+        });
         status = await notd.api.post('pst.step', { id: status.id });
-        if (status.busy) await new Promise((r) => setTimeout(r, 2000));
-        window.notd?.feed?.poll();
+        if (status.busy && !cancelled) await new Promise((r) => setTimeout(r, 2000));
+        notd.sync();
       }
+      if (cancelled) return;
       const left = Object.entries(status.left ?? {}).map(([kind, n]) => `${n.toLocaleString()} ${kind}`);
       const parts = [`Imported ${count(status.added, 'e-mail', 'e-mails')} from ${status.name}`];
       if (status.there) parts.push(`${status.there.toLocaleString()} were there already`);
@@ -39,9 +58,12 @@ export function activate(notd) {
       if (status.problems.length) parts.push(`${count(status.problems.length, 'problem', 'problems')}: ${status.problems.slice(-3).join('; ')}`);
       say(parts.join('; '), { error: status.problems.length > 0, sticky: true });
     } catch (e) {
-      say(`Importing ${status.name} stopped: ${e.message}. It goes on when notd is opened again.`, { error: true, sticky: true });
+      if (!cancelled) {
+        say(`Importing ${status.name} stopped: ${e.message}. It goes on when notd is opened again.`, { error: true, sticky: true });
+      }
     } finally {
       running = false;
+      activeId = null;
     }
   }
 
@@ -83,6 +105,7 @@ export function activate(notd) {
   }
 
   notd.commands.register({ id: 'import', title: 'Import an Outlook archive (.pst)', run: pick });
+  notd.commands.register({ id: 'cancel', title: 'Cancel Outlook archive import', when: () => !!activeId, run: () => cancelImport() });
 
   // An import that did not finish goes on.
   notd.api.get('pst.status').then(({ imports }) => { if (imports[0] && !running) run(imports[0]); }).catch(() => {});

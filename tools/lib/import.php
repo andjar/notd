@@ -26,9 +26,10 @@ const IMPORT_DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'sa
 final class Import
 {
     /** Imports every .md file under $dir; returns ['pages' => n, 'blocks' => n, 'files' => n, 'warnings' => [...]]. */
-    public static function folder(PDO $pdo, string $dir): array
+    public static function folder(PDO $pdo, string $dir, ?bool $logseq = null): array
     {
-        $dir = rtrim($dir, '/');
+        $dir = rtrim($dir, '/\\');
+        $isLogseq = $logseq ?? is_dir("$dir/logseq");
         $cfg = self::config($dir);
         $stats = ['pages' => 0, 'blocks' => 0, 'files' => 0, 'warnings' => []];
         $pages = [];
@@ -44,7 +45,13 @@ final class Import
                 }
                 continue;
             }
-            $pages[] = self::parse((string) file_get_contents($f->getPathname()), $rel, $cfg);
+            $raw = (string) file_get_contents($f->getPathname());
+            if (!$isLogseq && preg_match('/^(?:\xEF\xBB\xBF)?title:: /', $raw)) {
+                $parsed = Markdown::parse($raw, rawurldecode(basename($rel, '.md')));
+                $pages[] = ['file' => $rel] + $parsed;
+            } else {
+                $pages[] = self::parse($raw, $rel, $cfg);
+            }
         }
         usort($pages, fn($a, $b) => strcmp($a['file'], $b['file']));
         $renames = [];
@@ -59,22 +66,26 @@ final class Import
         unset($p);
         $seen = [];
         foreach ($pages as $p) {
-            $fix = function (string $text) use ($renames, $dir, $p, $pdo, $cfg, &$stats): string {
-                $text = strtr($text, $renames);
-                $text = preg_replace_callback('/\[\[([^\[\]\n]+)\]\]/', function ($m) use ($cfg) {
-                    $day = self::matchDate($cfg['title'], $m[1]);
-                    return $day === null ? $m[0] : "[[$day]]";
-                }, $text) ?? $text;
-                if (preg_match('/\{\{query\s/i', $text)) {
-                    $stats['warnings'][] = "{$p['file']}: a Logseq query is kept as code; write it again as a notd query";
-                    $text = preg_replace('/(?<!`)(\{\{query\s[^\n]*?\}\})(?!`)/i', '`$1`', $text) ?? $text;
-                }
-                $text = preg_replace_callback('/\[\[(draws\/[^\]\n]+\.excalidraw)\]\]/', function ($m) use ($dir, $pdo, $p, &$stats) {
-                    return self::store($pdo, $dir, $m[1], '[{basename}](file:{id})', $p['file'], $stats) ?? $m[0];
-                }, $text) ?? $text;
-                return preg_replace_callback('/(!?\[[^\]]*\])\((?!https?:|file:|#)([^)\s]+)\)(\{[^}\n]*\})?/', function ($m) use ($dir, $p, $pdo, &$stats) {
-                    return self::store($pdo, $dir, dirname($p['file']) . '/' . rawurldecode($m[2]), $m[1] . '(file:{id})', $p['file'], $stats) ?? $m[0];
-                }, $text) ?? $text;
+            $fix = function (string $text) use ($renames, $dir, $p, $pdo, $cfg, $isLogseq, &$stats): string {
+                return self::mapOutsideCode($text, function (string $part) use ($renames, $dir, $p, $pdo, $cfg, $isLogseq, &$stats): string {
+                    $part = strtr($part, $renames);
+                    if ($isLogseq) {
+                        $part = preg_replace_callback('/\[\[([^\[\]\n]+)\]\]/', function ($m) use ($cfg) {
+                            $day = self::matchDate($cfg['title'], $m[1]);
+                            return $day === null ? $m[0] : "[[$day]]";
+                        }, $part) ?? $part;
+                        if (preg_match('/\{\{query\s/i', $part)) {
+                            $stats['warnings'][] = "{$p['file']}: a Logseq query is kept as code; write it again as a notd query";
+                            $part = preg_replace('/(?<!`)(\{\{query\s[^\n]*?\}\})(?!`)/i', '`$1`', $part) ?? $part;
+                        }
+                        $part = preg_replace_callback('/\[\[(draws\/[^\]\n]+\.excalidraw)\]\]/', function ($m) use ($dir, $pdo, $p, &$stats) {
+                            return self::store($pdo, $dir, $m[1], '[{basename}](file:{id})', $p['file'], $stats) ?? $m[0];
+                        }, $part) ?? $part;
+                    }
+                    return preg_replace_callback('/(!?\[[^\]]*\])\((?!https?:|file:|#)([^)\s]+)\)(\{[^}\n]*\})?/', function ($m) use ($dir, $p, $pdo, &$stats) {
+                        return self::store($pdo, $dir, dirname($p['file']) . '/' . rawurldecode($m[2]), $m[1] . '(file:{id})', $p['file'], $stats) ?? $m[0];
+                    }, $part) ?? $part;
+                });
             };
             try {
                 $stats['blocks'] += self::page($pdo, $p, $fix, $seen, $stats);
@@ -87,14 +98,33 @@ final class Import
         return $stats;
     }
 
+    /** Applies $fn only to segments of $text outside fenced code blocks and inline backticks. */
+    private static function mapOutsideCode(string $text, callable $fn): string
+    {
+        $re = '/^(```|~~~)[^\n]*\n.*?(?:^\1[ \t]*$|\z)|(`+)(?!`).*?(?<!`)\2(?!`)/ms';
+        $out = '';
+        $pos = 0;
+        if (preg_match_all($re, $text, $matches, PREG_OFFSET_CAPTURE)) {
+            foreach ($matches[0] as [$code, $at]) {
+                if ($at > $pos) {
+                    $out .= $fn(substr($text, $pos, $at - $pos));
+                }
+                $out .= $code;
+                $pos = $at + strlen($code);
+            }
+        }
+        return $out . ($pos < strlen($text) ? $fn(substr($text, $pos)) : '');
+    }
+
     /** One page's operations: creates the page or adds to it; returns how many blocks were created. */
     private static function page(PDO $pdo, array $p, callable $fix, array &$seen, array &$stats): int
     {
         $existing = Nodes::byTitle($pdo, $p['title']);
         $pageId = $existing['id'] ?? new_id();
         $text = $fix($p['text']);
+        $kind = $p['kind'] ?? 'page';
         if ($existing === null) {
-            $ops = [['op' => 'create', 'kind' => 'page', 'id' => $pageId, 'title' => $p['title'], 'text' => $text]];
+            $ops = [['op' => 'create', 'kind' => $kind, 'id' => $pageId, 'title' => $p['title'], 'text' => $text]];
         } else {
             $have = explode("\n", $existing['text']);       // a second import adds no line twice
             $new = array_filter(explode("\n", $text), fn($l) => trim($l) !== '' && !in_array($l, $have, true));
@@ -121,9 +151,11 @@ final class Import
             }
         };
         $add($p['blocks'], $pageId);
-        foreach (array_chunk($ops, OPS_MAX) as $chunk) {
-            Ops::apply($pdo, $chunk);
-        }
+        Db::write($pdo, function (PDO $pdo) use ($ops): void {
+            foreach (array_chunk($ops, OPS_MAX) as $chunk) {
+                Ops::apply($pdo, $chunk);
+            }
+        });
         return $created;
     }
 
@@ -151,21 +183,26 @@ final class Import
             return;
         }
         $page = Nodes::byTitle($pdo, 'notd/favourites');
+        $created = $page === null;
         $ops = [];
-        if ($page === null) {
+        if ($created) {
             $page = ['id' => new_id()];
             $ops[] = ['op' => 'create', 'kind' => 'page', 'id' => $page['id'], 'title' => 'notd/favourites'];
             $have = '';
         } else {
-            $have = mb_strtolower(implode("\n", array_column(Read::page($pdo, 'notd/favourites')['blocks'], 'text')));
+            $blocks = Read::descendants($pdo, $page['id']);
+            $have = mb_strtolower(implode("\n", array_column($blocks, 'text')));
         }
+        $added = [];
         foreach ($titles as $t) {
             $real = Nodes::byTitle($pdo, $t)['title'] ?? $t;
-            if (!str_contains($have, mb_strtolower("[[$real]]"))) {
+            $key = mb_strtolower("[[$real]]");
+            if (!str_contains($have, $key) && !isset($added[$key])) {
+                $added[$key] = true;
                 $ops[] = ['op' => 'create', 'parent' => $page['id'], 'text' => "[[$real]]"];
             }
         }
-        if (count($ops) > ($page === null ? 1 : 0)) {
+        if (count($ops) > ($created ? 1 : 0)) {
             Ops::apply($pdo, $ops);
         }
     }
@@ -280,11 +317,11 @@ final class Import
         $stack = [[-1, &$root]];
         $head = [];
         $cur = null;
-        $fence = false;
+        $fence = null;
         foreach (explode("\n", $md) as $line) {
             $expanded = str_replace("\t", '  ', $line);
             $indent = strlen($expanded) - strlen(ltrim($expanded, ' '));
-            if (!$fence && preg_match('/^ *[-*+](?: (.*))?$/', $expanded, $m)) {
+            if ($fence === null && preg_match('/^ *[-*+](?: (.*))?$/', $expanded, $m)) {
                 while ($stack[count($stack) - 1][0] >= $indent) {
                     array_pop($stack);
                 }
@@ -295,8 +332,8 @@ final class Import
                 unset($parent);
                 continue;
             }
-            if (preg_match('/^\s*(```|~~~)/', $line)) {
-                $fence = !$fence;
+            if (preg_match('/^\s*(```|~~~)[^`~]*$/', $line, $fm)) {
+                $fence = $fence === null ? $fm[1] : ($fence === $fm[1] ? null : $fence);
             }
             if ($cur === null) {
                 $head[] = $line;
@@ -378,9 +415,10 @@ final class Import
                 $lines[] = $line;
             }
         }
+        $nonBlank = count(array_filter([$first, ...$b['lines']], fn($l) => trim($l) !== ''));
         $text = self::orgBlocks(rtrim(implode("\n", $lines)));
         return ['id' => $b['id'], 'text' => $text, 'collapsed' => $b['collapsed'], 'children' => array_map([self::class, 'block'], $b['children']),
-            'propsOnly' => $props > 0 && $props === count($b['lines']) + 1, 'title' => $title];
+            'propsOnly' => $props > 0 && $props === $nonBlank, 'title' => $title];
     }
 
     /** #+BEGIN_QUOTE … #+END_QUOTE and friends as Markdown: quotes, fenced code, and labelled quotes for notes and tips. */

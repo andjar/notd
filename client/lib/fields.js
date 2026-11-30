@@ -3,27 +3,63 @@
 // is a change to the text, so it is undoable, synced and exported like any
 // other edit. No DOM; tested in Node.
 
-/** A field's value, or null when the note has none. */
-export function getField(text, key) {
-  return text.match(new RegExp(`\\{${key}::\\s*([^}\\n]*)\\}`, 'i'))?.[1].trim() ?? null;
+const escRe = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const CODE_RE = /^(```|~~~)[^\n]*\n[\s\S]*?(?:^\1[ \t]*\r?$|$)|(`+)(?!`)[\s\S]*?(?<!`)\2(?!`)/gm;
+
+/** Replaces fenced code blocks and inline code spans with spaces of equal length (matching server/indexer.php). */
+export function stripCode(text) {
+  return String(text ?? '').replace(CODE_RE, (m) => ' '.repeat(m.length));
 }
 
-/** Sets a field: replaces it where it is, or adds it at the end of the first line. null removes it. */
+/** Applies fn only to parts of text outside fenced code blocks and inline code spans. */
+export function mapOutsideCode(text, fn) {
+  let out = '';
+  let pos = 0;
+  for (const m of String(text ?? '').matchAll(CODE_RE)) {
+    if (m.index > pos) out += fn(text.slice(pos, m.index));
+    out += m[0];
+    pos = m.index + m[0].length;
+  }
+  return out + (pos < text.length ? fn(text.slice(pos)) : '');
+}
+
+/** A field's value (outside code), or null when the note has none (or it is empty). */
+export function getField(text, key) {
+  const m = stripCode(text).match(new RegExp(`\\{${escRe(key)}::\\s*([^}\\n]*)\\}`, 'i'));
+  const v = m?.[1].trim() ?? '';
+  return v === '' ? null : v;
+}
+
+/** Sets a field outside code: replaces it where it is, or adds it at the end of the first line. null removes it. */
 export function setField(text, key, value) {
-  const re = new RegExp(` ?\\{${key}::[^}\\n]*\\}`, 'i');
-  if (value === null) return text.replace(re, '');
-  if (re.test(text)) return text.replace(re, (m) => `${m.startsWith(' ') ? ' ' : ''}{${key}:: ${value}}`);
+  const re = new RegExp(` ?\\{${escRe(key)}::[^}\\n]*\\}`, 'i');
+  if (value === null) {
+    let removed = false;
+    const out = mapOutsideCode(text, (seg) => {
+      if (removed || !re.test(seg)) return seg;
+      removed = true;
+      return seg.replace(re, '');
+    });
+    return out.replace(/^ (?=\S)/, '');
+  }
+  let replaced = false;
+  const out = mapOutsideCode(text, (seg) => {
+    if (replaced || !re.test(seg)) return seg;
+    replaced = true;
+    return seg.replace(re, (m) => `${m.startsWith(' ') ? ' ' : ''}{${key}:: ${value}}`);
+  });
+  if (replaced) return out;
   const nl = text.indexOf('\n');
-  const first = nl < 0 ? text : text.slice(0, nl);
-  return `${first.replace(/\s+$/, '')} {${key}:: ${value}}` + (nl < 0 ? '' : text.slice(nl));
+  const first = (nl < 0 ? text : text.slice(0, nl)).replace(/\s+$/, '');
+  return (first ? `${first} {${key}:: ${value}}` : `{${key}:: ${value}}`) + (nl < 0 ? '' : text.slice(nl));
 }
 
 /** A value that is a date, or a date and a time: "2026-12-02", "2026-12-02 14:00". */
 export const DATE_VALUE = /^\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2})?$/;
 
-/** An archived note: one with {archived:: <the day it was archived>}. It stays where it is, and is not shown. */
+/** An archived note: one with a non-empty {archived:: <day>} outside code (matches server/indexer.php). */
 export function isArchived(text) {
-  return /\{archived::[^}\n]*\}/i.test(text ?? '');
+  return getField(text ?? '', 'archived') !== null;
 }
 
 /**
@@ -33,9 +69,9 @@ export function isArchived(text) {
  */
 export function typedField(text, caret) {
   const before = text.slice(0, caret);
-  let m = before.match(/(^|[^{])\{([\p{L}\p{N}_-]*)$/u);
+  let m = before.match(/(^|[^{])\{([A-Za-z0-9_.-]*)$/);
   if (m) return { part: 'key', start: caret - m[2].length - 1, query: m[2] };
-  m = before.match(/(^|[^{])\{([\p{L}\p{N}_-]+)::( ?)([^}\n]*)$/u);
+  m = before.match(/(^|[^{])\{([A-Za-z0-9_.-]+)::( ?)([^}\n]*)$/);
   if (m) return { part: 'value', key: m[2].toLowerCase(), start: caret - m[4].length, query: m[4] };
   return null;
 }

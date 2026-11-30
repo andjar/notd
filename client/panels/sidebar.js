@@ -8,6 +8,7 @@ import { cached, forgetCached } from '../lib/cache.js';
 import { newId } from '../lib/keys.js';
 import { pageLink, today, dayLabel } from '../lib/route.js';
 import { rewriteLinks } from '../lib/links.js';
+import { notice } from '../lib/notice.js';
 
 export const FAVOURITES = 'notd/favourites';
 
@@ -20,17 +21,25 @@ const store = {
 export function favourites() {
   return cached('favourites', async () => {
     const { nodes } = await api.query(`page:"${FAVOURITES}" sort:created limit:1000`);
+    const hasChild = new Set(nodes.map((n) => n.parent));
     return { items: nodes.filter((b) => b.parent === b.page).sort((a, b) => (a.sort < b.sort ? -1 : 1))
-      .flatMap((b) => [...b.text.matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => ({ title: m[1], block: b.id }))) };
+      .flatMap((b) => [...b.text.matchAll(/\[\[([^\]]+)\]\]/g)].map((m) => ({
+        title: m[1], block: b.id, text: b.text, hasChildren: hasChild.has(b.id),
+      }))) };
   });
 }
 
-/** Adds or removes a page from the favourites. */
+/** Adds or removes a page from the favourites without deleting annotated blocks or child subtrees. */
 export async function toggleFavourite(title) {
   const { items } = await favourites();
   const found = items.find((i) => i.title.toLowerCase() === title.toLowerCase());
   try {
-    if (found) return await api.ops([{ op: 'delete', id: found.block }]);
+    if (found) {
+      const escaped = found.title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const next = found.text.replace(new RegExp(`\\[\\[${escaped}\\]\\]`, 'i'), '').replace(/\s{2,}/g, ' ').trim();
+      if (next === '' && !found.hasChildren) return await api.ops([{ op: 'delete', id: found.block }]);
+      return await api.ops([{ op: 'edit', id: found.block, text: next }]);
+    }
     let pageId = (await api.pages()).find((p) => p.title.toLowerCase() === FAVOURITES)?.id;
     if (!pageId) {
       pageId = newId();
@@ -47,10 +56,13 @@ const pageList = (titles, current) => html`<ul class="links">${titles.map((t) =>
   aria-current=${t.toLowerCase() === current?.toLowerCase() ? 'page' : 'false'}>${dayLabel(t, { short: true })}</a></li>`)}</ul>`;
 
 export function favouritesPanel() {
+  let seq = 0;
   return {
     id: 'favourites', slot: 'app.left', order: 10,
     async render(el, ctx) {
+      const token = ++seq;
       const { items } = await favourites().catch(() => ({ items: [] }));
+      if (token !== seq) return;
       render(html`<h2>Favourites</h2>${items.length ? pageList(items.map((i) => i.title), ctx.route?.title)
         : html`<p class="hint">Star a page to keep it here.</p>`}`, el);
     },
@@ -58,6 +70,12 @@ export function favouritesPanel() {
 }
 
 export function recentPanel() {
+  document.addEventListener('notd:renamed', (e) => {
+    const { from, to } = e.detail ?? {};
+    if (!from || !to) return;
+    const recent = store.get('notd.recent', []).map((t) => (t.toLowerCase() === from.toLowerCase() ? to : t));
+    store.set('notd.recent', [...new Set(recent)].slice(0, 12));
+  });
   return {
     id: 'recent', slot: 'app.left', order: 20,
     render(el, ctx) {
@@ -91,6 +109,8 @@ export function calendarPanel() {
 
   function move(delta) {
     shown = new Date(shown.getFullYear(), shown.getMonth() + delta, 1);
+    dots = new Set();
+    draw();
     load();
   }
 
@@ -99,17 +119,21 @@ export function calendarPanel() {
     const days = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
     const cells = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => today(new Date(shown.getFullYear(), shown.getMonth(), i + 1)))];
     const now = today();
+    const monthLabel = shown.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+    const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2026, 10, 30 + i).toLocaleDateString(undefined, { weekday: 'narrow' }));
     render(html`
       <div class="calendar-head">
-        <h2>${shown.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h2>
+        <h2>${monthLabel}</h2>
         <button class="icon" @click=${() => move(-1)} aria-label="Previous month" title="Previous month">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
         <button class="icon" @click=${() => move(1)} aria-label="Next month" title="Next month">
           <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
       </div>
-      <div class="calendar" role="grid">
-        ${['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => html`<span class="dow">${d}</span>`)}
-        ${cells.map((d) => d === null ? html`<span></span>` : html`<a href=${pageLink(d)} data-day=${d}
+      <div class="calendar" role="group" aria-label=${monthLabel}>
+        ${weekdays.map((d) => html`<span class="dow" aria-hidden="true">${d}</span>`)}
+        ${cells.map((d) => d === null ? html`<span aria-hidden="true"></span>` : html`<a href=${pageLink(d)} data-day=${d}
+            aria-label=${new Date(d + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+            aria-current=${d === selected ? 'date' : 'false'}
             class=${[d === now ? 'today' : '', d === selected ? 'selected' : '', dots.has(d) ? 'dot' : ''].join(' ')}>${Number(d.slice(8))}</a>`)}
       </div>`, host);
   }
@@ -161,16 +185,42 @@ export function statusPanel() {
 export function headerPanel() {
   let fav = false;
   let error = '';
+  let lastTitle = '';
+  let seq = 0;
+  let starring = false;
   return {
     id: 'title', slot: 'page.header', order: 10,
     async render(el, ctx) {
+      const token = ++seq;
       const title = ctx.page?.title ?? ctx.route?.title ?? '';
+      if (title !== lastTitle) {
+        lastTitle = title;
+        error = '';
+        fav = false;
+      }
       const page = ctx.page;
+      const onStar = async () => {
+        if (starring) return;
+        starring = true;
+        try {
+          await toggleFavourite(title);
+          if (token !== seq) return;
+          fav = !fav;
+          draw();
+          document.dispatchEvent(new CustomEvent('notd:favourites'));
+        } catch (e) {
+          notice(`Could not update favourites: ${e.message}`, { error: true });
+        } finally {
+          starring = false;
+        }
+      };
       const draw = () => el.querySelector('h1[contenteditable]') ? null : render(html`<div class="page-title">
-          <h1 data-title=${title} title=${page ? 'Click to rename' : ''} @click=${(e) => page && startRename(e.target)}
-            @keydown=${keys} @blur=${(e) => finishRename(e.target)}>${dayLabel(title)}</h1>
+          <h1 data-title=${title} title=${page ? 'Click or press Enter to rename' : ''} tabindex=${page ? '0' : nothing}
+            @click=${(e) => page && startRename(e.target)}
+            @keydown=${(e) => { if (!e.target.isContentEditable && page && (e.key === 'Enter' || e.key === 'F2')) { e.preventDefault(); startRename(e.target); return; } keys(e); }}
+            @blur=${(e) => finishRename(e.target)}>${dayLabel(title)}</h1>
           <button class="icon star ${fav ? 'on' : ''}" aria-pressed=${fav} title=${fav ? 'Remove from favourites' : 'Add to favourites'}
-            @click=${async () => { await toggleFavourite(title); fav = !fav; draw(); document.dispatchEvent(new CustomEvent('notd:favourites')); }}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.9 2.1 4.4 4.8.6-3.5 3.3.9 4.8L10 13.7 5.7 16l.9-4.8-3.5-3.3 4.8-.6Z"/></svg></button>
+            @click=${onStar}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.9 2.1 4.4 4.8.6-3.5 3.3.9 4.8L10 13.7 5.7 16l.9-4.8-3.5-3.3 4.8-.6Z"/></svg></button>
         </div>${error ? html`<p class="error" role="alert">${error}</p>` : ''}`, el);
       const startRename = (h) => {
         if (h.isContentEditable) return;
@@ -181,6 +231,7 @@ export function headerPanel() {
         getSelection().selectAllChildren(h);
       };
       const keys = (e) => {
+        if (e.isComposing) return;
         if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); }
         if (e.key === 'Escape') { e.target.textContent = title; e.target.blur(); }
       };
@@ -201,13 +252,14 @@ export function headerPanel() {
       };
       draw();
       const { items } = await favourites().catch(() => ({ items: [] }));
+      if (token !== seq) return;
       fav = items.some((i) => i.title.toLowerCase() === title.toLowerCase());
       draw();
     },
   };
 }
 
-/** Renames a page and rewrites every link to it, in one batch: all or nothing. */
+/** Renames a page and rewrites every link to it (chunked for large backlink counts). */
 export async function renamePage(page, title) {
   const groups = await api.backlinks(page.id);
   const ops = [{ op: 'edit', id: page.id, title }];
@@ -217,5 +269,7 @@ export async function renamePage(page, title) {
       if (text !== b.text) ops.push({ op: 'edit', id: b.id, text });
     }
   }
-  return api.ops(ops);
+  let last = null;
+  for (let i = 0; i < ops.length; i += 1000) last = await api.ops(ops.slice(i, i + 1000));
+  return last;
 }

@@ -11,6 +11,7 @@
 import { parseDate, dateValue, isoDay, addDays, dayDate } from '../lib/dates.js';
 import { getField, setField } from '../lib/fields.js';
 import { today, dayLabel } from '../lib/route.js';
+import { notice } from '../lib/notice.js';
 
 let current = null;   // the picker on screen: { el, done }
 
@@ -44,19 +45,21 @@ export function pickDate(anchor, { value = null, title = 'Date' } = {}) {
       const first = dayDate(cursor.slice(0, 8) + '01');
       month.textContent = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
       const start = addDays(isoDay(first), -((first.getDay() + 6) % 7));       // weeks start on Monday
-      const names = [...Array(7)].map((_, i) => el('span', { className: 'datepicker-wd', textContent: dayDate(addDays('2026-11-30', i)).toLocaleDateString(undefined, { weekday: 'narrow' }) }));
-      const days = [...Array(42)].map((_, i) => {
-        const day = addDays(start, i);
-        const b = el('button', { type: 'button', textContent: String(Number(day.slice(8))), tabIndex: day === cursor ? 0 : -1, ariaLabel: dayLabel(day) });
-        b.dataset.day = day;
-        b.classList.toggle('other', day.slice(0, 7) !== cursor.slice(0, 7));
-        b.classList.toggle('today', day === now);
-        b.classList.toggle('chosen', day === value?.slice(0, 10));
-        b.setAttribute('aria-selected', String(day === cursor));
-        b.onclick = () => done(dateValue({ day, time }));
-        return b;
-      });
-      grid.replaceChildren(...names, ...days);
+      const headRow = el('div', { role: 'row', style: 'display:contents' },
+        ...[...Array(7)].map((_, i) => el('span', { className: 'datepicker-wd', role: 'columnheader', textContent: dayDate(addDays('2026-11-30', i)).toLocaleDateString(undefined, { weekday: 'narrow' }) })));
+      const rows = [...Array(6)].map((_, w) => el('div', { role: 'row', style: 'display:contents' },
+        ...[...Array(7)].map((__, d) => {
+          const day = addDays(start, w * 7 + d);
+          const b = el('button', { type: 'button', role: 'gridcell', textContent: String(Number(day.slice(8))), tabIndex: day === cursor ? 0 : -1, ariaLabel: dayLabel(day) });
+          b.dataset.day = day;
+          b.classList.toggle('other', day.slice(0, 7) !== cursor.slice(0, 7));
+          b.classList.toggle('today', day === now);
+          b.classList.toggle('chosen', day === value?.slice(0, 10));
+          b.setAttribute('aria-selected', String(day === cursor));
+          b.onclick = () => done(dateValue({ day, time }));
+          return b;
+        })));
+      grid.replaceChildren(headRow, ...rows);
       if (focus) grid.querySelector(`[data-day="${cursor}"]`)?.focus();
       if (!input.value.trim()) hint.textContent = dayLabel(cursor) + (time ? ` ${time}` : '');
     }
@@ -69,13 +72,24 @@ export function pickDate(anchor, { value = null, title = 'Date' } = {}) {
       if (p) { cursor = p.day; draw(false); }
     });
     box.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') { e.preventDefault(); return done(undefined); }
+      if (e.isComposing) return;
+      if (e.key === 'Escape') { e.preventDefault(); return done(undefined, true); }
+      if (e.key === 'Tab') {
+        const focusable = [...box.querySelectorAll('input, button:not([tabindex="-1"])')].filter((el) => !el.disabled && el.offsetParent !== null);
+        if (focusable.length) {
+          const i = focusable.indexOf(document.activeElement);
+          const next = focusable[(i + (e.shiftKey ? -1 : 1) + focusable.length) % focusable.length];
+          e.preventDefault();
+          next.focus();
+        }
+        return;
+      }
       const onDay = e.target.dataset?.day;
       if (e.target === input) {
         if (e.key === 'Enter') {
           e.preventDefault();
           const p = input.value.trim() ? parseDate(input.value, now) : { day: cursor, time };
-          if (p) done(dateValue({ day: p.day, time: p.time ?? time }));
+          if (p) done(dateValue({ day: p.day, time: p.time ?? time }), true);
         } else if (e.key === 'ArrowDown') { e.preventDefault(); draw(true); }
         return;
       }
@@ -83,17 +97,18 @@ export function pickDate(anchor, { value = null, title = 'Date' } = {}) {
       const step = { ArrowLeft: [-1], ArrowRight: [1], ArrowUp: [-7], ArrowDown: [7], PageUp: [-1, 'm'], PageDown: [1, 'm'] }[e.key];
       if (step) { e.preventDefault(); move(addDays(cursor, ...step)); }
     });
-    const outside = (e) => { if (!box.contains(e.target)) done(undefined); };
+    const outside = (e) => { if (!box.contains(e.target)) done(undefined, false); };
 
-    function done(result) {
+    function done(result, restoreFocus = true) {
       if (!box.isConnected) return;
       box.remove();
       removeEventListener('pointerdown', outside, true);
       removeEventListener('hashchange', closeOnLeave);
       current = null;
-      resolve(result);
+      if (restoreFocus && anchor?.isConnected && typeof anchor.focus === 'function') anchor.focus({ preventScroll: true });
+      resolve({ value: result, restoreFocus });
     }
-    const closeOnLeave = () => done(undefined);
+    const closeOnLeave = () => done(undefined, false);
     current = { el: box, done };
     document.body.append(box);
     draw(false);
@@ -110,7 +125,7 @@ function place(box, anchor) {
   const h = box.offsetHeight;
   const w = box.offsetWidth;
   box.style.left = `${Math.max(8, Math.min(r.left, innerWidth - w - 8))}px`;
-  box.style.top = `${r.bottom + 4 + h > innerHeight && r.top - h - 4 > 0 ? r.top - h - 4 : Math.min(r.bottom + 4, innerHeight - h - 8)}px`;
+  box.style.top = `${Math.max(8, r.bottom + 4 + h > innerHeight && r.top - h - 4 > 8 ? r.top - h - 4 : Math.min(r.bottom + 4, innerHeight - h - 8))}px`;
 }
 
 /**
@@ -123,12 +138,16 @@ export async function askDate(ctx, key, { title = key[0].toUpperCase() + key.sli
   if (!n) return;
   const editing = ctx.editor && ctx.editor.editing === ctx.id;
   const anchor = ctx.element?.isConnected ? ctx.element : ctx.editor?.view?.contentOf(ctx.id) ?? null;
-  const picked = await pickDate(anchor, { value: getField(n.text, key), title });
+  const { value: picked, restoreFocus } = await pickDate(anchor, { value: getField(n.text, key), title });
   const text = ctx.outline.model.get(ctx.id)?.text;
   if (picked !== undefined && text !== undefined) {
     const next = setField(also(text), key, picked === '' ? null : picked);
-    if (ctx.editor?.editing === ctx.id) ctx.editor.replaceText(ctx.id, next);
-    else ctx.outline.edit(ctx.id, next, { undoable: true });
+    try {
+      if (ctx.editor?.editing === ctx.id) ctx.editor.replaceText(ctx.id, next);
+      else await ctx.outline.edit(ctx.id, next, { undoable: true });
+    } catch (e) {
+      notice(`Could not save date: ${e.message}`, { error: true });
+    }
   }
-  if (editing) ctx.editor.edit(ctx.id, 'end');
+  if (editing && restoreFocus && ctx.editor?.view?.root?.isConnected) ctx.editor.edit(ctx.id, 'end');
 }
