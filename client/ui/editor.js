@@ -136,8 +136,14 @@ export class Editor {
 
   #blur(e) {
     if (!this.editing || this.busy) return;
-    const content = this.view.contentOf(this.editing);
-    if (e.target === content && !content.contains(e.relatedTarget)) this.finish();
+    const id = this.editing;
+    const content = this.view.contentOf(id);
+    if (e.target !== content || content.contains(e.relatedTarget)) return;
+    const emptyNew = this.startText === '' && readText(content) === '' && !this.model.hasChildren(id)
+      && id !== this.view.zoom && !e.relatedTarget?.closest?.('.menu, .suggest, .datepicker, .toolbar')
+      && !document.querySelector('.menu:not([hidden]), .datepicker');
+    this.finish();
+    if (emptyNew && this.model.has(id)) this.outline.remove(id);
   }
 
   #key(e) {
@@ -467,12 +473,15 @@ export function clickOffset(e, content, raw) {
   }
   if (!node || !content.contains(node)) return 'end';
   const r = document.createRange();
-  r.selectNodeContents(content);
+  const startEl = [...content.querySelectorAll(':scope > p:first-child > :is(button, input)')].at(-1);
+  if (startEl && (startEl.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) r.setStartAfter(startEl);
+  else r.selectNodeContents(content);
   r.setEnd(node, offset);
   const drawn = r.toString();
-  // The drawn text leaves out markup; find where the text before the click ends in the raw text.
+  const lead = raw.match(/^(?:#{1,3} )?(?:(?:TODO|DOING|WAITING|DONE|CANCELLED) )?/)?.[0].length ?? 0;
+  // The drawn text leaves out markup and start-syntax; find where the text before the click ends in raw.
   const tail = drawn.slice(-12);
-  if (!tail) return 0;
-  const at = raw.indexOf(tail, Math.max(0, drawn.length - tail.length - 4));
-  return at >= 0 ? at + tail.length : Math.min(raw.length, drawn.length + (raw.length - content.textContent.length));
+  if (!tail) return lead;
+  const at = raw.indexOf(tail, Math.max(lead, drawn.length + lead - tail.length - 4));
+  return at >= 0 ? at + tail.length : Math.min(raw.length, lead + drawn.length);
 }

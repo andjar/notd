@@ -164,20 +164,28 @@ export function isPlain(text) {
   return !/[\\`*_~[\]()<>{}#!|&:@]|^\s*([-+>]|\d+[.)])\s|^\s*---+\s*$|^ {4}|\bwww\.|\n/m.test(text) && !inlineTriggers.some((p) => p.test(text));
 }
 
-/** Extracts trailing first-line fields and field-only lines into a quiet property strip below the note. */
+/** Extracts trailing first-line fields and multi-field / multi-line property lines into a quiet card below the note. */
 function splitFields(text) {
   const fields = [];
   const ONE = /\{([A-Za-z0-9_.-]+)::([^}\n]*)\}/g;
   const TRAIL = /(?:\s+\{[A-Za-z0-9_.-]+::[^}\n]*\})+$/;
   const ONLY = /^\s*(?:\{[A-Za-z0-9_.-]+::[^}\n]*\}\s*)+$/;
+  const rawLines = text.split('\n');
   let fence = null;
   const kept = [];
-  text.split('\n').forEach((line, i) => {
+  rawLines.forEach((line, i) => {
     const fm = line.match(/^\s*(```|~~~)/);
     if (fm) fence = fence === null ? fm[1] : (fence === fm[1] ? null : fence);
-    if (fence === null && ONLY.test(line)) { for (const m of line.matchAll(ONE)) fields.push(m[0]); return; }
+    if (fence === null && ONLY.test(line)) {
+      const all = [...line.matchAll(ONE)].map((m) => m[0]);
+      if (rawLines.length > 1 || all.length > 1) { fields.push(...all); return; }
+    }
     const m = fence === null && i === 0 ? line.match(TRAIL) : null;
-    if (m) { for (const f of m[0].matchAll(ONE)) fields.push(f[0]); kept.push(line.slice(0, m.index)); return; }
+    if (m && line.slice(0, m.index).trim()) {
+      for (const f of m[0].matchAll(ONE)) fields.push(f[0]);
+      kept.push(line.slice(0, m.index));
+      return;
+    }
     kept.push(line);
   });
   return { body: kept.join('\n'), fields };

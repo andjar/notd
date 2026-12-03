@@ -30,53 +30,53 @@
   --text-size: 15px;
   --line: 1.5;                         /* crisp, dense working line height */
   --row: calc(var(--text-size) * var(--line));
-  --toggle-w: 1.35rem;                 /* the outline's fold toggle & indent step ... */
-  --bullet-w: 1.1rem;                  /* ... and bullet column */
+  --toggle-w: 1.15rem;                 /* tight fold toggle & indent step ... */
+  --bullet-w: 1rem;                    /* ... and bullet column */
   --inset: calc(var(--toggle-w) + var(--bullet-w) + 0.125rem);   /* where note text starts: titles line up with it */
   --indent: var(--toggle-w);           /* one outline level */
   --bullet: 5px;
   --gap: 0.45rem;
-  --radius: 6px;                       /* small controls */
-  --radius-lg: 10px;                   /* menus, boxes */
-  --left-w: 15rem;
+  --radius: 5px;                       /* crisp instrument controls */
+  --radius-lg: 8px;                    /* menus, boxes */
+  --left-w: 14.5rem;
   --right-w: 22rem;
   --page-w: 48rem;
-  --bar-h: 2.6rem;
+  --bar-h: 2.4rem;
 
-  --bg: #fdfcfa;                       /* the page */
-  --bg-soft: #f4f2ee;                  /* sidebars, code, boxes */
-  --bg-hover: #ebe8e2;
-  --card-bg: #f5f3ef;                  /* property strips, quotes, long email cards */
-  --fg: #22252a;
-  --fg-soft: #595e66;
-  --fg-faint: #676c73;                 /* still 4.5:1 on the page and the sidebar */
-  --bullet-c: #989da4;
-  --border: #e6e2db;
-  --accent: #2c4ea8;                   /* ink blue */
-  --accent-soft: #e8ecf7;
-  --danger: #b3243f;
-  --warn-bg: #f8ebcf;
-  --warn-fg: #7a4f00;
-  --mark: #fbe9a0;
+  --bg: #fcfcfc;                       /* neutral studio white */
+  --bg-soft: #f6f7f8;                  /* neutral sidebar, code */
+  --bg-hover: #eaedf0;
+  --card-bg: #f1f3f5;                  /* property cards, quotes, multi-paragraph cards */
+  --fg: #1f2328;
+  --fg-soft: #525962;
+  --fg-faint: #636b74;                 /* >= 4.5:1 on both --bg and --bg-soft */
+  --bullet-c: #9ca3af;
+  --border: #e5e8ec;
+  --accent: #1d5fb8;                   /* calm slate-cerulean link blue */
+  --accent-soft: #eaf1fb;
+  --danger: #b4233c;
+  --warn-bg: #f9edd2;
+  --warn-fg: #754a00;
+  --mark: #fdeba1;
   --star: #c98a00;
-  --shadow: 0 1px 2px rgb(40 30 20 / 0.06), 0 10px 30px rgb(40 30 20 / 0.12);
-  --scrim: rgb(30 25 20 / 0.18);
+  --shadow: 0 1px 2px rgb(15 23 42 / 0.06), 0 10px 28px rgb(15 23 42 / 0.11);
+  --scrim: rgb(15 23 42 / 0.18);
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #18191b;
-    --bg-soft: #1f2023;
-    --bg-hover: #2a2b2f;
-    --card-bg: #222428;
-    --fg: #e8e6e1;
-    --fg-soft: #a9acb2;
-    --fg-faint: #868a91;
-    --bullet-c: #666a71;
-    --border: #303237;
-    --accent: #9fb6ff;
-    --accent-soft: #252e48;
+    --bg-soft: #1e2024;
+    --bg-hover: #282b30;
+    --card-bg: #22252a;
+    --fg: #e6e8eb;
+    --fg-soft: #a6abb3;
+    --fg-faint: #878d96;
+    --bullet-c: #646a73;
+    --border: #2e3238;
+    --accent: #8ab4f8;
+    --accent-soft: #22304a;
     --danger: #ff8a9c;
     --warn-bg: #3d3014;
     --warn-fg: #f0c674;
@@ -90,16 +90,16 @@
 
 :root[data-theme="dark"] {
   --bg: #18191b;
-  --bg-soft: #1f2023;
-  --bg-hover: #2a2b2f;
-  --card-bg: #222428;
-  --fg: #e8e6e1;
-  --fg-soft: #a9acb2;
-  --fg-faint: #868a91;
-  --bullet-c: #666a71;
-  --border: #303237;
-  --accent: #9fb6ff;
-  --accent-soft: #252e48;
+  --bg-soft: #1e2024;
+  --bg-hover: #282b30;
+  --card-bg: #22252a;
+  --fg: #e6e8eb;
+  --fg-soft: #a6abb3;
+  --fg-faint: #878d96;
+  --bullet-c: #646a73;
+  --border: #2e3238;
+  --accent: #8ab4f8;
+  --accent-soft: #22304a;
   --danger: #ff8a9c;
   --warn-bg: #3d3014;
   --warn-fg: #f0c674;

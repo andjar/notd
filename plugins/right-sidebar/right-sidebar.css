@@ -54,7 +54,8 @@
 .rs-btn:hover { background: var(--bg-hover); color: var(--fg); }
 .rs-btn svg { width: 0.9rem; height: 0.9rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
 .rs-card.collapsed .rs-fold svg { transform: rotate(-90deg); }
-.rs-card-body { --inset: 1.25rem; padding: 0.5rem 0.55rem 0.65rem 0.2rem; font-size: 0.9rem; }
-.rs-card-body .add-block { min-height: 1.5rem; font-size: 0.85rem; }
+.rs-card-body { --inset: 1.25rem; padding: 0.45rem 0.55rem 0.6rem 0.2rem; font-size: 0.875rem; }
+.rs-card-body .add-block { min-height: 1.35rem; font-size: 0.82rem; }
+.rs-card-body .page-views.after:not(:empty) { margin-top: 0.75rem; }
 .rs-card-body .view-head { padding-left: 0.5rem; gap: 0.4rem; }
 .rs-card-body .page-view > section, .rs-card-body .page-view > details, .rs-card-body .page-view > ul { margin-left: 0.5rem; }

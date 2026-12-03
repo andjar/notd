@@ -1,6 +1,6 @@
 /* Drawings in notes: a picture you can open. */
-img[alt$=".excalidraw.svg" i] { display: block; margin: 0.35rem 0; cursor: pointer; border-radius: var(--radius); }
-img[alt$=".excalidraw.svg" i]:hover { box-shadow: 0 0 0 2px var(--accent-soft); }
+img[alt$=".excalidraw.svg" i] { display: block; max-height: 20rem; margin: 0.3rem 0; padding: 0.45rem; background: #fff; border: 1px solid var(--border); cursor: pointer; border-radius: var(--radius); }
+img[alt$=".excalidraw.svg" i]:hover { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 /* In the dark, a drawing on a plain background is turned to light lines on the dark page, as Excalidraw does. */
 :root[data-theme="dark"] img[alt$=".excalidraw.svg" i] { filter: invert(0.93) hue-rotate(180deg); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme]) img[alt$=".excalidraw.svg" i] { filter: invert(0.93) hue-rotate(180deg); } }

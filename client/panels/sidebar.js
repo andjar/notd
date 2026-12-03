@@ -55,30 +55,15 @@ const PAGE_ICON = html`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5
 const DAY_ICON = html`<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="2"/><path d="M3.5 8.5h13M7 2.8v2.4M13 2.8v2.4"/></svg>`;
 
 /** Top navigation in the left sidebar: Journals (always) — plugins (e.g. All pages, Tasks) slot right below it. */
-export function navPanel() {
-  return {
-    id: 'nav', slot: 'app.left', order: 5,
-    render(el, ctx) {
-      render(html`<ul class="links">
-        <li><a href="#/" aria-current=${ctx.route?.journal ? 'page' : 'false'}>${DAY_ICON}<span class="link-label">Journals</span></a></li>
-      </ul>`, el);
-    },
-  };
-}
+export const navPanel = () => ({
+  id: 'nav', slot: 'app.left', order: 5,
+  render: (el, ctx) => render(html`<ul class="links"><li><a href="#/" aria-current=${ctx.route?.journal ? 'page' : 'false'}>${DAY_ICON}<span class="link-label">Journals</span></a></li></ul>`, el),
+});
 
-/** "+ New page" anchored at the foot of the left sidebar above Plugins. */
-export function newPagePanel({ open }) {
-  return {
-    id: 'new-page', slot: 'app.left', order: 85,
-    render(el) {
-      if (el.firstChild) return;
-      render(html`<button type="button" class="new-page-btn" @click=${() => open()}>
-        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
-        <span>New page</span>
-      </button>`, el);
-    },
-  };
-}
+export const newPagePanel = ({ open }) => ({
+  id: 'new-page', slot: 'app.left', order: 85,
+  render: (el) => !el.firstChild && render(html`<button type="button" class="new-page-btn" @click=${() => open()}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg><span>New page</span></button>`, el),
+});
 
 /** A list of pages to go to, the one on screen marked; compact with tiny icons. */
 const pageList = (titles, current) => html`<ul class="links">${titles.map((t) => html`<li><a href=${pageLink(t)} title=${t}
@@ -93,10 +78,11 @@ export function favouritesPanel() {
       const token = ++seq;
       const { items } = await favourites().catch(() => ({ items: [] }));
       if (token !== seq) return;
+      el.hidden = !items.length;
+      if (!items.length) { render('', el); return; }
       render(html`<details ?open=${open} @toggle=${(e) => { open = e.target.open; store.set('notd.favOpen', open); }}>
         <summary><h2>Favourites</h2></summary>
-        ${items.length ? pageList(items.map((i) => i.title), ctx.route?.title)
-          : html`<p class="hint">Star a page to keep it here.</p>`}
+        ${pageList(items.map((i) => i.title), ctx.route?.title)}
       </details>`, el);
     },
   };
@@ -218,7 +204,8 @@ export function statusPanel() {
     }
     const text = state.offline ? `Offline · ${state.pending} change${state.pending === 1 ? '' : 's'} waiting`
       : state.pending ? 'Saving…' : 'Saved';
-    render(html`<span class=${state.offline ? 'warn' : ''} role="status">${text}</span>`, host);
+    const cls = state.offline ? 'warn' : (!state.pending ? 'status-idle' : '');
+    render(html`<span class=${cls} role="status">${text}</span>`, host);
   }
   return { id: 'status', slot: 'app.status', order: 10, render(el) { host = el; draw(); } };
 }

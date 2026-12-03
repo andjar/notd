@@ -108,6 +108,21 @@ def formatting_shortcuts_enter_outdent_and_property_strip():
             assert [x['text'] for x in blocks] == ['**hello**', 'nested', 'DONE Finished {done:: 2026-12-03 10:00}'], blocks
             assert blocks[2]['parent'] == P_DISP, 'Enter on empty indented block outdented to page root'
             assert page.locator('.field-strip').count() >= 1
+            # Clicking start of a TODO block places caret right before text, not before TODO
+            page.evaluate("location.hash = '#/page/2026-12-03'")
+            tcontent = page.locator(f'.block[data-id="{B_TASK}"] .content')
+            tcontent.wait_for()
+            box = tcontent.bounding_box()
+            page.mouse.click(box['x'] + 21, box['y'] + 8)
+            page.keyboard.type('Quick ')
+            page.keyboard.press('End')
+            page.keyboard.press('Enter')  # creates empty sibling block
+            # Click outside to blur: empty newly created block auto-cleans
+            page.click('.page-title h1')
+            page.wait_for_selector('[data-panel=status] span:text("Saved")')
+            day_blocks = s.api('GET', 'page?title=2026-12-03')['blocks']
+            assert any(x['text'].startswith('TODO Quick Screening') for x in day_blocks), day_blocks
+            assert not any(x['text'] == '' for x in day_blocks), ('empty orphan block stayed:', day_blocks)
             assert errors == [], errors
     finally:
         s.stop()

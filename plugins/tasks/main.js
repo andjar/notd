@@ -17,7 +17,7 @@ export function activate(notd) {
       const k = m[1];
       const done = k === 'DONE' || k === 'CANCELLED';
       return `<input type="checkbox" class="task-box" data-command="tasks.toggle" aria-label="Done"${done ? ' checked' : ''}${k === 'CANCELLED' ? ' disabled' : ''}>`
-        + `<button type="button" class="task-keyword task-${k.toLowerCase()}" data-command="tasks.next" title="Change state">${esc(k)}</button> `;
+        + `<button type="button" class="task-keyword task-${k.toLowerCase()}" data-command="tasks.next" title="Change state">${esc(k)}</button>${k === 'TODO' || k === 'DONE' ? '' : ' '}`;
     },
   });
 
@@ -32,7 +32,7 @@ export function activate(notd) {
   };
 
   notd.commands.register({ id: 'toggle', title: 'Tick or untick the task', menu: 'block', each: true, run: (ctx) => change(ctx, (t) => toggle(t)) });
-  notd.commands.register({ id: 'next', title: 'Next task state (TODO, DOING, WAITING)', run: (ctx) => change(ctx, (t) => nextState(t)) });
+  notd.commands.register({ id: 'next', title: 'Next task state (TODO, DOING, WAITING)', menu: 'block', each: true, when: (ctx) => !!keyword(ctx.outline?.model.get(ctx.id)?.text ?? ''), run: (ctx) => change(ctx, (t) => nextState(t)) });
   notd.commands.register({ id: 'cycle', title: 'Make a task, tick it, or make it a block again', key: 'Mod+Enter', each: true, when: (ctx) => !!ctx.id, run: (ctx) => change(ctx, (t) => cycle(t)) });
   for (const k of ['TODO', 'DOING', 'WAITING', 'DONE', 'CANCELLED']) {
     notd.commands.register({ id: k.toLowerCase(), title: k, slash: true, slashOnly: true, run: (ctx) => { ctx.insert(''); change(ctx, (t) => setKeyword(t, k)); } });
@@ -85,6 +85,7 @@ export function activate(notd) {
         { value: 'In progress', nodes: uniq(doing) },
       ].filter((g) => g.nodes.length);
     },
+    strip: (n, { page }) => ['deadline', 'scheduled'].find((k) => (n.fields?.[k] ?? []).includes(page.title)) ?? null,
     fold: 10,
     empty: null,
   });

@@ -49,4 +49,46 @@ export function activate(notd) {
       input.click();
     },
   });
+
+  // Reading-pane paste: "From:/Fra: ...\nSubject:/Emne: ...\n\nBody" pasted into an empty block
+  // becomes clean {from:: ...} {subject:: ...} metadata + an indented body block, like Logseq.
+  document.addEventListener('paste', (e) => {
+    if (e.defaultPrevented) return;
+    const content = e.target?.closest?.('.block.editing > .row > .content');
+    if (!content || content.textContent.trim() !== '') return;
+    const raw = (e.clipboardData?.getData('text/plain') ?? '').replace(/\r\n?/g, '\n');
+    if (!raw || looksLikeMail(raw)) return;
+    const sep = raw.indexOf('\n\n');
+    if (sep < 0) return;
+    const headLines = raw.slice(0, sep).split('\n');
+    const body = raw.slice(sep + 2).trim();
+    if (!body || headLines.length < 2 || headLines.length > 8) return;
+    const hdr = {};
+    for (const line of headLines) {
+      const m = /^(From|Fra|Sender|Subject|Emne|Sent|Sendt|Date|Dato|To|Til):\s*(.+)$/i.exec(line.trim());
+      if (!m) return;
+      hdr[m[1].toLowerCase()] = m[2].trim().replace(/[{}]/g, '');
+    }
+    const from = hdr.from ?? hdr.fra ?? hdr.sender;
+    const subject = hdr.subject ?? hdr.emne;
+    if (!from || !subject) return;
+    const blockEl = content.closest('.block');
+    const ctx = notd.commands ? { id: blockEl?.dataset.id } : null;
+    if (!ctx?.id) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    notd.commands.run('mail.paste-headers', { id: ctx.id, from, subject, body });
+  }, true);
+
+  notd.commands.register({
+    id: 'paste-headers', title: 'Paste copied e-mail headers', slashOnly: true,
+    run(ctx) {
+      if (!ctx.outline || !ctx.id || !ctx.from) return;
+      const meta = `{from:: ${ctx.from}} {subject:: ${ctx.subject}}`;
+      if (ctx.editor?.editing === ctx.id) ctx.editor.finish();
+      ctx.outline.edit(ctx.id, meta, { undoable: true });
+      const quoted = ctx.body.split('\n').map((l) => `> ${l}`).join('\n');
+      ctx.outline.create({ parent: ctx.outline.model.get(ctx.id)?.parent, after: ctx.id, text: quoted });
+    },
+  });
 }

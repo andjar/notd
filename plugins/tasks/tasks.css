@@ -1,12 +1,12 @@
-/* Tasks: clean checkbox-first look; hide redundant DONE pill, keep TODO quiet until hovered, and never strike through property strips. */
-.task-box { margin-right: 0.4em; }
-.task-box:disabled { opacity: 0.5; cursor: default; }
+/* Tasks: clean Logseq-grade checkboxes; zero TODO ghost gap, soft dimming on DONE instead of harsh strikethrough. */
+.task-box { margin-right: 0.42em; }
+.task-box:disabled { opacity: 0.45; cursor: default; }
 .task-keyword {
   border: 0;
-  padding: 0.15em 0.38em;
-  margin-right: 0.25em;
-  border-radius: 4px;
-  font: 600 0.68em/1 var(--font);
+  padding: 0.14em 0.36em;
+  margin-right: 0.28em;
+  border-radius: 3px;
+  font: 600 0.66em/1 var(--font);
   letter-spacing: 0.04em;
   vertical-align: 0.12em;
   cursor: pointer;
@@ -14,14 +14,18 @@
   color: var(--fg-soft);
 }
 .task-keyword:hover { color: var(--fg); }
-.task-todo { background: none; color: var(--fg-faint); opacity: 0.38; padding: 0.1em 0.2em; margin-right: 0.15em; }
-.row:hover .task-todo, .query-item:hover .task-todo, .task-todo:focus-visible { opacity: 1; background: var(--bg-soft); color: var(--fg-soft); }
+.task-todo { position: absolute; width: 2px; height: 2px; margin-left: -0.25em; padding: 0; overflow: hidden; opacity: 0; }
 .task-done { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
 .task-doing { background: var(--accent-soft); color: var(--accent); }
 .task-waiting { background: var(--warn-bg); color: var(--warn-fg); }
-.content:has(> p > .task-done) > p:first-child, .content:has(> p > .task-cancelled) > p:first-child,
-.query-text:has(> p > .task-done) > p:first-child, .query-text:has(> p > .task-cancelled) > p:first-child {
+.content:has(> p > .task-done) > p:first-child, .query-text:has(> p > .task-done) > p:first-child {
+  color: var(--fg-soft);
+  opacity: 0.65;
+  text-decoration: none;
+}
+.content:has(> p > .task-cancelled) > p:first-child, .query-text:has(> p > .task-cancelled) > p:first-child {
   color: var(--fg-faint);
+  opacity: 0.65;
   text-decoration: line-through;
   text-decoration-color: var(--fg-faint);
 }

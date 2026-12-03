@@ -31,18 +31,17 @@
   opacity: 0;
   border-radius: 4px;
 }
-.toggle::before {                     /* a chevron, pointing down when open */
+.toggle::before {                     /* a crisp filled micro-triangle, pointing down when open */
   content: "";
-  width: 0.36rem;
-  height: 0.36rem;
-  margin-top: -0.2rem;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(45deg);
+  width: 0.44rem;
+  height: 0.44rem;
+  background: currentColor;
+  clip-path: polygon(22% 14%, 86% 50%, 22% 86%);
+  transform: rotate(90deg);
   transition: transform 0.12s;
 }
 .toggle:hover { color: var(--fg); }
-.collapsed > .row > .toggle::before { transform: rotate(-45deg); margin-top: 0; margin-left: -0.15rem; }
+.collapsed > .row > .toggle::before { transform: rotate(0deg); }
 .row:hover > .toggle, .collapsed > .row > .toggle, .toggle:focus-visible { opacity: 1; }
 .toggle[hidden] { display: flex !important; visibility: hidden; }
 
@@ -53,9 +52,9 @@
   height: var(--bullet);
   border-radius: 50%;
   background: var(--bullet-c);
-  transition: transform 0.12s, background-color 0.12s;
+  transition: transform 0.12s, background-color 0.12s, box-shadow 0.12s;
 }
-.collapsed > .row > .bullet::before { box-shadow: 0 0 0 4px var(--bg-hover); background: var(--fg-soft); }
+.collapsed > .row > .bullet::before { box-shadow: 0 0 0 3.5px var(--border); background: var(--fg-soft); }
 .bullet:hover::before { background: var(--accent); transform: scale(1.35); }
 
 .content {
@@ -112,8 +111,8 @@
 .archived-line { display: block; margin: 0.15rem 0 0.15rem var(--inset); padding: 0; border: 0; background: none; color: var(--fg-faint); font-size: 0.8rem; cursor: pointer; }
 .archived-line:hover { color: var(--accent); }
 
-/* Editing. */
-.block.editing > .row > .content { background: var(--bg-soft); border-radius: 4px; box-shadow: -0.25rem 0 0 var(--bg-soft), 0.25rem 0 0 var(--bg-soft); cursor: text; }
+/* Editing: clean seamless canvas without a grey highlight box flash. */
+.block.editing > .row > .content { cursor: text; }
 .content { cursor: text; }
 .add-block {
   position: relative;
@@ -162,8 +161,9 @@
 }
 .md code { font-family: var(--font-mono); font-size: 0.86em; background: var(--bg-soft); padding: 0.1em 0.3em; border-radius: 4px; }
 .md pre code { background: none; padding: 0; }
-.md blockquote { margin: 0.25em 0; padding: 0.45em 0.85em; border-left: 2px solid var(--border); background: var(--card-bg); border-radius: 0 var(--radius) var(--radius) 0; color: var(--fg-soft); }
-.block:not(.editing) > .row > .content.md:has(> p + p + p) { background: var(--card-bg); padding: 0.5rem 0.75rem; border-radius: var(--radius); margin: 0.15rem 0; }
+.md blockquote { margin: 0.2rem 0; padding: 0.35rem 0.75rem; border-left: 0; background: var(--card-bg); border-radius: 4px; color: var(--fg); }
+.content > blockquote:first-child { margin-top: -0.35rem; }
+.block:not(.editing) > .row > .content.md:not(:has(> .heading-line)):has(> p + p) { background: var(--card-bg); padding: 0.35rem 0.75rem; margin: -0.35rem 0 0.25rem; border-radius: 4px; }
 .md img { max-width: 100%; max-height: 28rem; height: auto; border-radius: var(--radius); vertical-align: middle; }
 .md a[href^="api/v1/file?"]:not(:has(img))::before {   /* a stored file that is not an image: a paper clip */
   content: "";
@@ -179,26 +179,29 @@
 .drop-target { background: var(--accent-soft); border-radius: var(--radius); }   /* where dropped files will go */
 .md table { border-collapse: collapse; margin: 0.25em 0; max-width: 100%; }
 .md th, .md td { border: 1px solid var(--border); padding: 0.2em 0.5em; }
-.md input[type=checkbox] {   /* no taller than the line; the tasks plugin's boxes too */
+.md input[type=checkbox] {   /* crisp instrument checkbox; checked state recedes softly */
   appearance: none;
-  width: 1em;
-  height: 1em;
-  margin: 0 0.4em 0 0;
-  vertical-align: -0.14em;
-  border: 1.5px solid var(--fg-faint);
-  border-radius: 4px;
-  background: var(--bg) no-repeat center / 80%;
+  width: 0.92em;
+  height: 0.92em;
+  margin: 0 0.42em 0 0;
+  vertical-align: -0.1em;
+  border: 1.25px solid var(--bullet-c);
+  border-radius: 2.5px;
+  background: var(--bg) no-repeat center / 78%;
   cursor: pointer;
-  transition: background-color 0.12s, border-color 0.12s;
+  transition: background-color 0.12s, border-color 0.12s, opacity 0.12s;
 }
 .md input[type=checkbox]:hover { border-color: var(--accent); }
 .md input[type=checkbox]:checked {
   border-color: var(--accent);
   background-color: var(--accent);
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 8.5 3 3 6-7'/%3E%3C/svg%3E");
+  opacity: 0.58;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.5 8.5 3 3 6-7'/%3E%3C/svg%3E");
 }
 .content.editing, .block.editing > .row > .content { white-space: pre-wrap; }
 .page-ref, .tag, .block-ref { color: var(--accent); text-decoration: none; }
+.page-ref::before { content: "[["; color: var(--fg-faint); opacity: 0.38; font-weight: 400; letter-spacing: -0.04em; }
+.page-ref::after { content: "]]"; color: var(--fg-faint); opacity: 0.38; font-weight: 400; letter-spacing: -0.04em; }
 .page-ref:hover, .tag:hover, .block-ref:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
 .block-ref { border-bottom: 1px solid var(--accent-soft); }
 .block-ref.broken { color: var(--danger); }
@@ -208,26 +211,27 @@
   align-items: baseline;
   font-size: 0.82em;
   padding: 0 0.45em;
-  border-radius: 999px;
-  background: var(--bg-soft);
+  border-radius: 4px;
+  background: var(--card-bg);
   text-decoration: none;
 }
-.field-key { color: var(--fg-faint); font-weight: 500; }
-.field-strip {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 0.85rem;
-  margin-top: 0.2rem;
+.field-key { color: var(--fg); font-weight: 600; }
+.field-key::after { content: ":"; }
+.field-strip, .content.md > p:only-child:has(> .field:only-child) {
+  display: grid;
+  gap: 0.08rem;
+  margin-top: 0.18rem;
   padding: 0.25rem 0.6rem;
   background: var(--card-bg);
-  border-radius: var(--radius);
+  border-radius: 4px;
   font-size: 0.82rem;
   line-height: 1.45;
   text-decoration: none;
   color: var(--fg-soft);
 }
-.field-strip .field { background: none; padding: 0; border-radius: 0; font-size: inherit; }
-.field-strip .field-key::after { content: ":"; }
+.field-strip:first-child, .content.md > p:only-child:has(> .field:only-child) { margin-top: 0; padding-block: 0.14rem; }
+.field-strip .field, .content.md > p:only-child > .field:only-child { display: block; background: none; padding: 0; border-radius: 0; font-size: inherit; overflow-wrap: anywhere; }
+.field-strip .field-key, .content.md > p:only-child > .field:only-child > .field-key { margin-right: 0.35em; }
 .embed { display: block; margin: 0.25em 0; padding: 0.4em 0.85em; background: var(--bg-soft); border-radius: var(--radius-lg); }
 .embed ul { margin: 0; padding-left: 1.25em; }
 .embed-title { font: 600 1.05em var(--font-title); color: var(--fg); }
@@ -238,7 +242,7 @@
 .journal-day > h2 a { color: var(--fg); text-decoration: none; }
 .journal-day > h2 a:hover { color: var(--accent); }
 .journal-more { min-height: 2rem; color: var(--fg-faint); font-size: 0.85rem; padding: 0.75rem 0 0.75rem var(--inset); }
-.journal-day:not(.today) .add-block { min-height: 0.75rem; }
+.journal-day:not(.today) .add-block { min-height: 0; height: 0.2rem; padding: 0; }
 
 /* Zoom. */
 .crumbs { font-size: 0.875rem; color: var(--fg-faint); margin-bottom: 0.75rem; padding-left: var(--inset); overflow-wrap: anywhere; }
@@ -271,7 +275,7 @@
 ul.query-items, .md ul.query-items { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--border); }
 .query-item { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 0.5rem; padding: 0.15rem 0 0.15rem 0.75rem; }
 .query-text { flex: 1 1 10rem; min-width: 0; cursor: text; }
-.query-item.editing > .query-text { white-space: pre-wrap; background: var(--bg-soft); border-radius: 4px; box-shadow: -0.25rem 0 0 var(--bg-soft), 0.25rem 0 0 var(--bg-soft); outline: 2px solid transparent; }   /* a note being edited where a view shows it */
+.query-item.editing > .query-text { white-space: pre-wrap; outline: none; }   /* a note being edited where a view shows it */
 .query-where { font-size: 0.8rem; color: var(--fg-faint); text-decoration: none; white-space: nowrap; }
 .query-where:hover { color: var(--accent); }
 /* Archiving from a view: a note's button and a heading's "Archive all", shown when pointed at or focused. */

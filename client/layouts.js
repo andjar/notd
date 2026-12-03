@@ -15,7 +15,7 @@
 import { layouts } from './lib/layouts.js';
 import { api } from './lib/api.js';
 import { cached } from './lib/cache.js';
-import { isJournal, pageLink, dayLabel } from './lib/route.js';
+import { isJournal, pageLink, dayLabel, today } from './lib/route.js';
 import { childrenOf } from './lib/namespace.js';
 import { el } from './ui/view.js';
 
@@ -81,7 +81,8 @@ export function registerCoreLayouts() {
     id: 'dated', on: 'day', place: 'after', order: 10,
     when: ({ zoom }) => !zoom,
     title: (count) => (count === 1 ? '1 note dated this day' : `${count} notes dated this day`),
-    query: ({ page }) => `on:${page.title} -page:${page.title} limit:500`,
+    load: async ({ page }) => (await api.query(`on:${page.title} -page:${page.title} limit:500`)).nodes.filter((n) =>
+      page.title !== today() || !DATED.deadline || !['todo', 'doing', 'waiting'].includes(n.fields?.status?.[0]) || !['deadline', 'scheduled'].includes(datedBy(n, page.title)[0])),
     group: (node, { page }) => {
       const [key] = datedBy(node, page.title);
       return key === null ? null : DATED[key] ?? key[0].toUpperCase() + key.slice(1);
