@@ -169,3 +169,31 @@ test('all-archived journal day is excluded and file nodes are not returned by Re
     unlink($tmp);
     eq('not_found', throws(fn() => Read::page($pdo, null, $f['id']), HttpError::class)->codeName);
 });
+
+test('tree backlinks sort newest journal first, include ancestors and non-archived descendants, and deduplicate nested matches', function () {
+    $pdo = fresh_db();
+    $proj = new_id();
+    $d1 = Read::page($pdo, '2026-11-20')['page']['id'];
+    $d2 = Read::page($pdo, '2026-12-03')['page']['id'];
+    $other = new_id();
+    $parent = new_id();
+    $child = new_id();
+    $arch = new_id();
+    $wrap = new_id();
+    $inner = new_id();
+    Ops::apply($pdo, [
+        ['op' => 'create', 'kind' => 'page', 'id' => $proj, 'title' => 'Disputas'],
+        ['op' => 'create', 'kind' => 'page', 'id' => $other, 'title' => 'Notes'],
+        ['op' => 'create', 'id' => $parent, 'parent' => $d2, 'text' => '[[Disputas]]'],
+        ['op' => 'create', 'id' => $child, 'parent' => $parent, 'text' => 'Email about [[Disputas]] date'],
+        ['op' => 'create', 'id' => $arch, 'parent' => $parent, 'text' => 'Old draft {archived:: 2026-12-03}'],
+        ['op' => 'create', 'parent' => $d1, 'text' => 'Earlier [[Disputas]] note'],
+        ['op' => 'create', 'id' => $wrap, 'parent' => $other, 'text' => 'Meetings'],
+        ['op' => 'create', 'id' => $inner, 'parent' => $wrap, 'text' => 'Discussed [[Disputas]]'],
+    ]);
+    $groups = Read::backlinks($pdo, $proj, true);
+    eq(['2026-12-03', '2026-11-20', 'Notes'], array_map(fn($g) => $g['page']['title'], $groups), 'newest journal first, then pages');
+    eq([$parent], array_column($groups[0]['blocks'], 'id'), 'nested match under already-matched parent is deduplicated');
+    eq([$child], array_column($groups[0]['blocks'][0]['descendants'], 'id'), 'non-archived descendants only');
+    eq(['Meetings'], array_column($groups[2]['blocks'][0]['ancestors'], 'text'), 'ancestor breadcrumbs included');
+});

@@ -102,7 +102,7 @@ def a_page_of_2000_blocks_opens_in_under_a_second_and_a_bigger_one_as_a_view():
             assert ms < 800, f'{ms:.0f} ms'
             print(f'     2,000 blocks drawn in {ms:.0f} ms')
             page.goto(s.url + '#/')
-            page.wait_for_selector('.today')
+            page.wait_for_selector('.journal-day.today')
             s.ops(*ops[2001:])                                   # 3,000: shown as a view of its 750 top-level blocks, 500 at a time
             ms = page.evaluate(timed, ['#/page/Big', '[data-view=big] .query-item', 500])
             assert ms < 800, f'{ms:.0f} ms'
@@ -119,10 +119,15 @@ def a_missing_page_can_be_created():
         with browser() as b:
             errors = []
             page = open_page(b, s.url + '#/page/Nowhere%20yet', errors)
-            page.wait_for_selector('.missing button')
-            page.click('.missing button')
-            page.wait_for_selector('.outline', state='attached')
-            assert s.api('GET', 'page?title=Nowhere%20yet')['page']['title'] == 'Nowhere yet'
+            page.wait_for_selector('.block.ghost .content')
+            page.click('.block.ghost .content')
+            page.keyboard.type('first note')
+            page.wait_for_selector('.block:not(.ghost) .content')
+            page.keyboard.press('Escape')
+            page.wait_for_selector('[data-panel=status] span:text("Saved")')
+            data = s.api('GET', 'page?title=Nowhere%20yet')
+            assert data['page']['title'] == 'Nowhere yet'
+            assert [x['text'] for x in data['blocks']] == ['first note'], data['blocks']
             assert [e for e in errors if '404' not in e] == [], errors
     finally:
         s.stop()

@@ -118,7 +118,7 @@ export function showView(host, view, ctx) {
 function draw(host, view, ctx, groups, options, q, more) {
   for (const g of groups) g.nodes = g.nodes.filter((n) => n.id !== view.skip);
   let all = groups.flatMap((g) => g.nodes);
-  remote.remember(all.filter((n) => n.kind === 'block'));
+  remote.remember(all.flatMap((n) => (n.kind === 'block' ? [n, ...(n.descendants ?? [])] : [])));
   if (view.group) {                                          // groups worked out here, in the order of the sort
     if (view.sort) all = [...all].sort((a, b) => view.sort(a, b, ctx));
     const by = new Map();
@@ -133,7 +133,12 @@ function draw(host, view, ctx, groups, options, q, more) {
   all = groups.flatMap((g) => g.nodes);
   host.hidden = !all.length && view.empty === null;
   const title = view.title === undefined ? null : call(view.title, all.length, ctx);
-  const head = title === null || title === '' ? null : typeof title === 'string' ? el('h2', { className: 'view-title', textContent: title }) : title;
+  let head = title === null || title === '' ? null : typeof title === 'string' ? el('h2', { className: 'view-title', textContent: title }) : title;
+  if (head && view.filter && all.length > 0) {
+    const inp = el('input', { type: 'search', className: 'ref-filter', placeholder: 'Filter…', ariaLabel: 'Filter references', value: host.notdFilter ?? '' });
+    inp.addEventListener('input', () => { host.notdFilter = inp.value; applyFilter(host, inp.value); });
+    head = el('div', { className: 'view-head' }, head, inp);
+  }
 
   const [, field, by] = /(?:^|\s)group:([^\s:]+)(?::(day|hour|month|year))?(?=\s|$)/i.exec(q)?.map((x) => x?.toLowerCase()) ?? [];
   const strip = view.strip ?? null;
@@ -154,6 +159,21 @@ function draw(host, view, ctx, groups, options, q, more) {
   const tail = view.pageSize ? pager(host, view.pageSize, count, more) : more ? el('p', { className: 'query-note', textContent: `The first ${count}${view.more ?? ''}.` }) : null;
   const empty = el('p', { className: 'query-note', textContent: view.empty ?? 'Nothing matches.' });
   host.replaceChildren(...[head, ...(all.length ? body : view.empty === null ? [] : [empty]), tail].filter(Boolean));
+  if (host.notdFilter) applyFilter(host, host.notdFilter);
+}
+
+/** Filters top-level reference items (including their ancestor/descendant text) and hides empty groups. */
+function applyFilter(host, raw) {
+  const words = raw.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  for (const sec of host.querySelectorAll(':scope > section, :scope > details')) {
+    let shown = 0;
+    for (const li of sec.querySelectorAll(':scope > ul.query-items > li.query-item')) {
+      const ok = !words.length || words.every((w) => li.textContent.toLowerCase().includes(w));
+      li.hidden = !ok;
+      if (ok) shown++;
+    }
+    sec.hidden = !!words.length && shown === 0;
+  }
 }
 
 /** Previous and Next for a view shown pageSize notes at a time; null when they all fit. */
@@ -220,7 +240,7 @@ const fieldPattern = (key) => new RegExp(` ?\\{${key.replace(/[^a-z0-9_-]/gi, '\
 
 function items(nodes, ctx, where, field) {
   const fixed = typeof field === 'string' ? fieldPattern(field) : null;
-  return el('ul', { className: 'query-items' }, ...nodes.map((n) => {
+  const makeRow = (n, pageTitle, kidsByParent) => {
     const key = typeof field === 'function' ? field(n, ctx) : null;
     const strip = fixed ?? (key ? fieldPattern(key) : null);
     const li = el('li', { className: 'query-item' });
@@ -229,13 +249,48 @@ function items(nodes, ctx, where, field) {
       li.append(el('a', { className: 'query-page', href: pageLink(n.title), textContent: dayLabel(n.title) }));
       return li;
     }
+    if (n.ancestors?.length) {
+      const crumbs = el('div', { className: 'ref-crumbs' });
+      n.ancestors.forEach((a, i) => {
+        if (i) crumbs.append(' › ');
+        const label = a.text.replace(/^#{1,3} /, '').split('\n')[0].trim();
+        crumbs.append(el('a', { href: pageLink(pageTitle, a.id), textContent: label.length > 48 ? label.slice(0, 47) + '…' : label || '(empty)' }));
+      });
+      li.append(crumbs);
+    }
+    const kids = kidsByParent?.get(n.id) ?? [];
+    if (kids.length) {
+      li.classList.add('has-kids');
+      if (n.collapsed) li.classList.add('ref-collapsed');
+      const tog = el('button', { type: 'button', className: 'ref-toggle', ariaLabel: n.collapsed ? 'Show children' : 'Hide children' });
+      tog.addEventListener('click', () => {
+        const folded = li.classList.toggle('ref-collapsed');
+        tog.setAttribute('aria-label', folded ? 'Show children' : 'Hide children');
+      });
+      li.append(tog);
+    }
     const text = el('div', { className: 'query-text' });
     ctx.renderText(text, strip ? n.text.replace(strip, '') : n.text, n, (ctx.depth ?? 0) + 1);
-    if (!where) li.append(el('a', { className: 'query-open', href: whereLink(n), ariaLabel: 'Open this note' }));
+    if (!where) li.append(el('a', { className: 'query-open', href: pageLink(pageTitle, n.id), ariaLabel: 'Open this note' }));
     li.append(text);
-    if (where) li.append(el('a', { className: 'query-where', href: whereLink(n), textContent: dayLabel(n.pageTitle ?? '') }));
+    if (where) li.append(el('a', { className: 'query-where', href: whereLink(n), textContent: dayLabel(pageTitle) }));
     li.append(archiveButton());
+    if (kids.length) {
+      li.append(el('ul', { className: 'ref-tree' }, ...kids.map((c) => makeRow(c, pageTitle, kidsByParent))));
+    }
     return li;
+  };
+  return el('ul', { className: 'query-items' }, ...nodes.map((n) => {
+    const pageTitle = n.pageTitle ?? '';
+    let kidsByParent = null;
+    if (n.descendants?.length) {
+      kidsByParent = new Map();
+      for (const d of n.descendants) {
+        if (!kidsByParent.has(d.parent)) kidsByParent.set(d.parent, []);
+        kidsByParent.get(d.parent).push({ ...d, pageTitle });
+      }
+    }
+    return makeRow(n, pageTitle, kidsByParent);
   }));
 }
 

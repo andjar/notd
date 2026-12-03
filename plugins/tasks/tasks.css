@@ -1,27 +1,33 @@
-/* Tasks: the checkbox is the core's (no taller than a line), and the keyword is a small word after it. */
+/* Tasks: clean checkbox-first look; hide redundant DONE pill, keep TODO quiet until hovered, and never strike through property strips. */
 .task-box { margin-right: 0.4em; }
 .task-box:disabled { opacity: 0.5; cursor: default; }
 .task-keyword {
   border: 0;
-  padding: 0.18em 0.4em;
-  margin-right: 0.2em;
+  padding: 0.15em 0.38em;
+  margin-right: 0.25em;
   border-radius: 4px;
   font: 600 0.68em/1 var(--font);
   letter-spacing: 0.04em;
-  vertical-align: 0.14em;
+  vertical-align: 0.12em;
   cursor: pointer;
   background: var(--bg-soft);
   color: var(--fg-soft);
 }
 .task-keyword:hover { color: var(--fg); }
+.task-todo { background: none; color: var(--fg-faint); opacity: 0.38; padding: 0.1em 0.2em; margin-right: 0.15em; }
+.row:hover .task-todo, .query-item:hover .task-todo, .task-todo:focus-visible { opacity: 1; background: var(--bg-soft); color: var(--fg-soft); }
+.task-done { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
 .task-doing { background: var(--accent-soft); color: var(--accent); }
 .task-waiting { background: var(--warn-bg); color: var(--warn-fg); }
-.content:has(> p > .task-done) , .content:has(> p > .task-cancelled) { color: var(--fg-faint); }
-.content:has(> p > .task-done) > p { text-decoration: line-through; text-decoration-color: var(--fg-faint); }
-.content:has(> p > .task-cancelled) > p { text-decoration: line-through; }
+.content:has(> p > .task-done) > p:first-child, .content:has(> p > .task-cancelled) > p:first-child,
+.query-text:has(> p > .task-done) > p:first-child, .query-text:has(> p > .task-cancelled) > p:first-child {
+  color: var(--fg-faint);
+  text-decoration: line-through;
+  text-decoration-color: var(--fg-faint);
+}
 
 /* To do, on today's journal: a soft box in line with the notes, only when it has something to show. */
-.page-view.view-tasks-agenda { margin: 0 0 1.75rem var(--inset); padding: 0.65rem 1rem 0.75rem; background: var(--bg-soft); border-radius: var(--radius-lg); }
+.page-view.view-tasks-agenda { margin: 0 0 1.25rem var(--inset); padding: 0.55rem 0.9rem 0.65rem; background: var(--card-bg); border-radius: var(--radius-lg); }
 .page-view.view-tasks-agenda > .view-title, .page-view.view-tasks-agenda > section, .page-view.view-tasks-agenda > details { margin-left: 0; padding-left: 0; }
 .view-tasks-agenda section h4 { margin-top: 0.3rem; }
 .agenda .overdue { color: var(--danger); }

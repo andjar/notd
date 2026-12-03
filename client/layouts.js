@@ -63,12 +63,13 @@ export function registerCoreLayouts() {
     empty: null,
   });
 
-  // Linked references: every block elsewhere that links to the page or tags it (also through its aliases).
+  // Linked references: every block elsewhere that links to the page or tags it (with ancestor breadcrumbs and child subtrees).
   layouts.view({
     id: 'backlinks', on: 'page', place: 'after', order: 20,
     when: ({ journal }) => !journal,
     title: (count) => (count === 1 ? '1 linked reference' : `${count} linked references`),
-    load: async ({ page }) => (await api.backlinks(page.id)).map((g) => ({
+    filter: true,
+    load: async ({ page }) => (await api.backlinks(page.id, true)).map((g) => ({
       value: dayLabel(g.page.title), href: pageLink(g.page.title),
       nodes: g.blocks.map((b) => ({ ...b, kind: 'block', pageTitle: g.page.title })),
     })),

@@ -1,0 +1,8 @@
+{
+  "name": "pages",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "All Pages index in the sidebar: filter, sort and jump to any page in the notebook.",
+  "browser": "main.js",
+  "styles": ["pages.css"]
+}

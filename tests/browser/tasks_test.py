@@ -78,7 +78,7 @@ def the_agenda_on_journal_pages():
             page.wait_for_selector('[data-view="tasks.agenda"] section')                # today: what is late
             agenda = page.inner_text('[data-view="tasks.agenda"]')
             assert agenda.startswith('To do\nLate') and 'file taxes' in agenda, agenda
-            assert 'reply' not in agenda and 'buy milk' not in agenda, agenda
+            assert 'Due today' in agenda and 'reply' in agenda and 'buy milk' not in agenda, agenda
             page.wait_for_selector('[data-view=dated] section h4:text("Scheduled")')    # what is dated today is in the day's own view
             assert 'reply' in page.inner_text('[data-view=dated]')
             page.evaluate("location.hash = '#/page/Work'")

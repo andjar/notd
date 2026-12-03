@@ -6,7 +6,7 @@ import { html, render, nothing } from '../lib/html.js';
 import { api } from '../lib/api.js';
 import { cached, forgetCached } from '../lib/cache.js';
 import { newId } from '../lib/keys.js';
-import { pageLink, today, dayLabel } from '../lib/route.js';
+import { pageLink, today, dayLabel, dayWeekday, isJournal } from '../lib/route.js';
 import { rewriteLinks } from '../lib/links.js';
 import { notice } from '../lib/notice.js';
 
@@ -51,41 +51,78 @@ export async function toggleFavourite(title) {
   }
 }
 
-/** A list of pages to go to, the one on screen marked; days are shown as dates. */
+const PAGE_ICON = html`<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 3.5h6l3 3v10h-9z"/><path d="M11.5 3.5v3h3"/></svg>`;
+const DAY_ICON = html`<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="4.5" width="13" height="12" rx="2"/><path d="M3.5 8.5h13M7 2.8v2.4M13 2.8v2.4"/></svg>`;
+
+/** Top navigation in the left sidebar: Journals (always) — plugins (e.g. All pages, Tasks) slot right below it. */
+export function navPanel() {
+  return {
+    id: 'nav', slot: 'app.left', order: 5,
+    render(el, ctx) {
+      render(html`<ul class="links">
+        <li><a href="#/" aria-current=${ctx.route?.journal ? 'page' : 'false'}>${DAY_ICON}<span class="link-label">Journals</span></a></li>
+      </ul>`, el);
+    },
+  };
+}
+
+/** "+ New page" anchored at the foot of the left sidebar above Plugins. */
+export function newPagePanel({ open }) {
+  return {
+    id: 'new-page', slot: 'app.left', order: 85,
+    render(el) {
+      if (el.firstChild) return;
+      render(html`<button type="button" class="new-page-btn" @click=${() => open()}>
+        <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4.5v11M4.5 10h11"/></svg>
+        <span>New page</span>
+      </button>`, el);
+    },
+  };
+}
+
+/** A list of pages to go to, the one on screen marked; compact with tiny icons. */
 const pageList = (titles, current) => html`<ul class="links">${titles.map((t) => html`<li><a href=${pageLink(t)} title=${t}
-  aria-current=${t.toLowerCase() === current?.toLowerCase() ? 'page' : 'false'}>${dayLabel(t, { short: true })}</a></li>`)}</ul>`;
+  aria-current=${t.toLowerCase() === current?.toLowerCase() ? 'page' : 'false'}>${isJournal(t) ? DAY_ICON : PAGE_ICON}<span class="link-label">${dayLabel(t)}</span></a></li>`)}</ul>`;
 
 export function favouritesPanel() {
   let seq = 0;
+  let open = store.get('notd.favOpen', true);
   return {
     id: 'favourites', slot: 'app.left', order: 10,
     async render(el, ctx) {
       const token = ++seq;
       const { items } = await favourites().catch(() => ({ items: [] }));
       if (token !== seq) return;
-      render(html`<h2>Favourites</h2>${items.length ? pageList(items.map((i) => i.title), ctx.route?.title)
-        : html`<p class="hint">Star a page to keep it here.</p>`}`, el);
+      render(html`<details ?open=${open} @toggle=${(e) => { open = e.target.open; store.set('notd.favOpen', open); }}>
+        <summary><h2>Favourites</h2></summary>
+        ${items.length ? pageList(items.map((i) => i.title), ctx.route?.title)
+          : html`<p class="hint">Star a page to keep it here.</p>`}
+      </details>`, el);
     },
   };
 }
 
 export function recentPanel() {
+  let open = store.get('notd.recOpen', true);
   document.addEventListener('notd:renamed', (e) => {
     const { from, to } = e.detail ?? {};
     if (!from || !to) return;
     const recent = store.get('notd.recent', []).map((t) => (t.toLowerCase() === from.toLowerCase() ? to : t));
-    store.set('notd.recent', [...new Set(recent)].slice(0, 12));
+    store.set('notd.recent', [...new Set(recent)].slice(0, 15));
   });
   return {
     id: 'recent', slot: 'app.left', order: 20,
     render(el, ctx) {
       let recent = store.get('notd.recent', []);
       const title = ctx.route?.title;
-      if (title) {
-        recent = [title, ...recent.filter((t) => t.toLowerCase() !== title.toLowerCase())].slice(0, 12);
+      if (title && !title.toLowerCase().startsWith('notd/')) {
+        recent = [title, ...recent.filter((t) => t.toLowerCase() !== title.toLowerCase())].slice(0, 15);
         store.set('notd.recent', recent);
       }
-      render(html`<h2>Recent</h2>${pageList(recent, title)}`, el);
+      render(html`<details ?open=${open} @toggle=${(e) => { open = e.target.open; store.set('notd.recOpen', open); }}>
+        <summary><h2>Recent</h2></summary>
+        ${pageList(recent, title)}
+      </details>`, el);
     },
   };
 }
@@ -96,6 +133,7 @@ export function calendarPanel() {
   let host = null;
   let selected = '';
   let routeTitle = null;
+  let open = store.get('notd.calOpen', false);
   const monthOf = (d) => today(d).slice(0, 7);
 
   async function load() {
@@ -121,13 +159,16 @@ export function calendarPanel() {
     const now = today();
     const monthLabel = shown.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
     const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2026, 10, 30 + i).toLocaleDateString(undefined, { weekday: 'narrow' }));
-    render(html`
+    render(html`<details ?open=${open} @toggle=${(e) => { open = e.target.open; store.set('notd.calOpen', open); if (open) load(); }}>
+      <summary><h2>Calendar</h2></summary>
       <div class="calendar-head">
-        <h2>${monthLabel}</h2>
-        <button class="icon" @click=${() => move(-1)} aria-label="Previous month" title="Previous month">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
-        <button class="icon" @click=${() => move(1)} aria-label="Next month" title="Next month">
-          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
+        <span>${monthLabel}</span>
+        <div>
+          <button class="icon" @click=${() => move(-1)} aria-label="Previous month" title="Previous month">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
+          <button class="icon" @click=${() => move(1)} aria-label="Next month" title="Next month">
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
+        </div>
       </div>
       <div class="calendar" role="group" aria-label=${monthLabel}>
         ${weekdays.map((d) => html`<span class="dow" aria-hidden="true">${d}</span>`)}
@@ -135,7 +176,8 @@ export function calendarPanel() {
             aria-label=${new Date(d + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
             aria-current=${d === selected ? 'date' : 'false'}
             class=${[d === now ? 'today' : '', d === selected ? 'selected' : '', dots.has(d) ? 'dot' : ''].join(' ')}>${Number(d.slice(8))}</a>`)}
-      </div>`, host);
+      </div>
+    </details>`, host);
   }
 
   return {
@@ -214,11 +256,12 @@ export function headerPanel() {
           starring = false;
         }
       };
+      const wd = dayWeekday(title);
       const draw = () => el.querySelector('h1[contenteditable]') ? null : render(html`<div class="page-title">
           <h1 data-title=${title} title=${page ? 'Click or press Enter to rename' : ''} tabindex=${page ? '0' : nothing}
             @click=${(e) => page && startRename(e.target)}
             @keydown=${(e) => { if (!e.target.isContentEditable && page && (e.key === 'Enter' || e.key === 'F2')) { e.preventDefault(); startRename(e.target); return; } keys(e); }}
-            @blur=${(e) => finishRename(e.target)}>${dayLabel(title)}</h1>
+            @blur=${(e) => finishRename(e.target)}>${dayLabel(title)}</h1>${wd ? html`<span class="day-sub">${wd}</span>` : ''}
           <button class="icon star ${fav ? 'on' : ''}" aria-pressed=${fav} title=${fav ? 'Remove from favourites' : 'Add to favourites'}
             @click=${onStar}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m10 2.9 2.1 4.4 4.8.6-3.5 3.3.9 4.8L10 13.7 5.7 16l.9-4.8-3.5-3.3 4.8-.6Z"/></svg></button>
         </div>${error ? html`<p class="error" role="alert">${error}</p>` : ''}`, el);

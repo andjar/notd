@@ -54,7 +54,7 @@ export const api = {
   page: (title, block) => call('GET', 'page', { query: { title, block } }),   // block: the branch of a block on a big page
   pageById: (id) => call('GET', 'page', { query: { id } }),
   node: (id) => call('GET', 'node', { query: { id } }),
-  backlinks: (id) => call('GET', 'backlinks', { query: { id } }),
+  backlinks: (id, tree = false) => call('GET', 'backlinks', { query: { id, ...(tree ? { tree: 1 } : {}) } }),
   pages: () => call('GET', 'pages'),
   fields: (key) => call('GET', 'fields', { query: { key } }),   // the fields in use, or the values of one
   journalDays: (q) => call('GET', 'journal-days', { query: typeof q === 'string' ? { month: q } : q }),

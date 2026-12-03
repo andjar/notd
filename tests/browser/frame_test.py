@@ -89,7 +89,7 @@ def loads_without_errors_and_shows_todays_journal_route():
             page.wait_for_function("document.title.endsWith('· notd')")   # set once plugins have loaded and the route is shown
             page.evaluate("location.hash = '#/page/' + encodeURIComponent('Østfold')")
             page.wait_for_function("document.title === 'Østfold · notd'")
-            page.wait_for_selector('.missing')
+            page.wait_for_selector('.block.ghost')
             assert [e for e in errors if '404' not in e] == [], errors  # a page that does not exist yet answers 404
     finally:
         s.stop()

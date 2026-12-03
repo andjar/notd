@@ -3,7 +3,7 @@
 // page, edited in place.
 
 import { api } from '../lib/api.js';
-import { today, pageLink, dayLabel } from '../lib/route.js';
+import { today, pageLink, dayLabel, dayWeekday } from '../lib/route.js';
 import { PageScreen } from './page.js';
 import { forgetNodes } from './text.js';
 import { notice } from '../lib/notice.js';
@@ -67,14 +67,34 @@ export class JournalScreen {
       a.href = pageLink(title);
       a.textContent = dayLabel(title);
       h.append(a);
+      const wd = dayWeekday(title);
+      if (wd) {
+        const sub = document.createElement('span');
+        sub.className = 'day-sub';
+        sub.textContent = wd;
+        h.append(sub);
+      }
       section.append(h);
     }
     const body = document.createElement('div');
     section.append(body);
     if (this.sentinel?.parentNode === this.root) this.root.insertBefore(section, this.sentinel); else this.root.append(section);
-    const screen = new PageScreen(body, { announce: isToday, journal: true });
+    const screen = new PageScreen(body, { announce: isToday, journal: true, onEdge: (dir) => this.#moveAcrossDays(screen, dir) });
     this.days.push(screen);
     await screen.show(title);
+  }
+
+  /** Moves the caret from the first/last block of one day to the adjacent day in the journal. */
+  #moveAcrossDays(screen, dir) {
+    const i = this.days.indexOf(screen);
+    for (let j = i + dir; j >= 0 && j < this.days.length; j += dir) {
+      const target = this.days[j];
+      const vis = target.view?.visible() ?? [];
+      if (!vis.length) continue;
+      screen.editor?.finish();
+      target.editor?.edit(dir > 0 ? vis[0].id : vis.at(-1).id, dir > 0 ? 'start' : 'end');
+      return;
+    }
   }
 
   dispose() {

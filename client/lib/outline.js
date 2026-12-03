@@ -57,7 +57,7 @@ export class Outline {
     const n = this.model.get(id);
     if (!n || n.text === text) return false;
     const op = { op: 'edit', id, text };
-    if (n.clock && !this.outbox.hasPending(id, ['create', 'edit'])) op.ifClock = n.clock;
+    if (n.clock && !this.outbox.hasPending(id, ['create', 'edit', 'move'])) op.ifClock = n.clock;
     return !!this.#commit(op, undoable);
   }
 

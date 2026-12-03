@@ -25,31 +25,32 @@
 
 :root {
   --font: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", sans-serif;
-  --font-title: "Newsreader", "Iowan Old Style", Charter, Cambria, Georgia, serif;
+  --font-title: var(--font);
   --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  --text-size: 16px;
-  --line: 1.55;                        /* line height of note text */
+  --text-size: 15px;
+  --line: 1.5;                         /* crisp, dense working line height */
   --row: calc(var(--text-size) * var(--line));
-  --toggle-w: 1.25rem;                 /* the outline's fold toggle ... */
-  --bullet-w: 1.25rem;                 /* ... and bullet columns */
+  --toggle-w: 1.35rem;                 /* the outline's fold toggle & indent step ... */
+  --bullet-w: 1.1rem;                  /* ... and bullet column */
   --inset: calc(var(--toggle-w) + var(--bullet-w) + 0.125rem);   /* where note text starts: titles line up with it */
-  --indent: 1.5rem;                    /* one outline level */
-  --bullet: 6px;
-  --gap: 0.5rem;
+  --indent: var(--toggle-w);           /* one outline level */
+  --bullet: 5px;
+  --gap: 0.45rem;
   --radius: 6px;                       /* small controls */
   --radius-lg: 10px;                   /* menus, boxes */
-  --left-w: 16rem;
-  --right-w: 20rem;
-  --page-w: 44rem;                     /* about 75 characters of note text per line */
-  --bar-h: 3rem;
+  --left-w: 15rem;
+  --right-w: 22rem;
+  --page-w: 48rem;
+  --bar-h: 2.6rem;
 
   --bg: #fdfcfa;                       /* the page */
   --bg-soft: #f4f2ee;                  /* sidebars, code, boxes */
   --bg-hover: #ebe8e2;
-  --fg: #23262b;
-  --fg-soft: #5c6168;
+  --card-bg: #f5f3ef;                  /* property strips, quotes, long email cards */
+  --fg: #22252a;
+  --fg-soft: #595e66;
   --fg-faint: #676c73;                 /* still 4.5:1 on the page and the sidebar */
-  --bullet-c: #8f949b;
+  --bullet-c: #989da4;
   --border: #e6e2db;
   --accent: #2c4ea8;                   /* ink blue */
   --accent-soft: #e8ecf7;
@@ -68,6 +69,7 @@
     --bg: #18191b;
     --bg-soft: #1f2023;
     --bg-hover: #2a2b2f;
+    --card-bg: #222428;
     --fg: #e8e6e1;
     --fg-soft: #a9acb2;
     --fg-faint: #868a91;
@@ -90,6 +92,7 @@
   --bg: #18191b;
   --bg-soft: #1f2023;
   --bg-hover: #2a2b2f;
+  --card-bg: #222428;
   --fg: #e8e6e1;
   --fg-soft: #a9acb2;
   --fg-faint: #868a91;

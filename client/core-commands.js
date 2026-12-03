@@ -13,8 +13,10 @@ export function registerCoreCommands({ palette, go }) {
   const reg = (c) => commands.register(c);
   const block = (ctx) => ctx.outline?.model.get(ctx.id) ?? null;
 
-  reg({ id: 'palette.open', title: 'Command palette', key: 'Mod+k', run: (ctx) => palette.open(ctx) });
-  reg({ id: 'search.focus', title: 'Search', key: 'Mod+/', run: () => document.querySelector('.search input')?.focus() });
+  reg({ id: 'palette.open', title: 'Quick switcher & search', key: 'Mod+k', run: (ctx) => palette.open(ctx) });
+  reg({ id: 'palette.commands', title: 'Command palette', key: 'Mod+Shift+p', run: (ctx) => palette.open(ctx, '>') });
+  reg({ id: 'search.focus', title: 'Search', key: 'Mod+/', run: (ctx) => palette.open(ctx) });
+  reg({ id: 'page.new', title: 'New page', run: (ctx) => palette.open(ctx) });
   reg({ id: 'go.journal', title: 'Go to the journal', run: () => { location.hash = ''; } });
   reg({ id: 'go.today', title: "Open today's page", run: () => go(today()) });
   reg({

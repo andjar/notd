@@ -1,0 +1,24 @@
+{
+  "titleKey": [
+    { "in": "Østfold", "out": "østfold" },
+    { "in": "  New   York  ", "out": "new york" },
+    { "in": "A\u00A0B", "out": "a b" },
+    { "in": "Cafe\u0301", "out": "café" },
+    { "in": "Ålesund", "out": "ålesund" }
+  ],
+  "fields": [
+    { "text": "Pay {Deadline:: 2026-12-04} now", "key": "deadline", "value": "2026-12-04", "archived": false },
+    { "text": "Commit {git.sha:: abc123}", "key": "git.sha", "value": "abc123", "archived": false },
+    { "text": "Done {archived:: 2026-11-29}", "key": "archived", "value": "2026-11-29", "archived": true },
+    { "text": "Empty {archived:: }", "key": "archived", "value": null, "archived": false },
+    { "text": "Doc `{archived:: 2026-11-29}`", "key": "archived", "value": null, "archived": false },
+    { "text": "```\r\n{archived:: 2026-11-29}\r\n```\r\n{status:: open}", "key": "status", "value": "open", "archived": false },
+    { "text": "```\r\n{archived:: 2026-11-29}\r\n```\r\n{status:: open}", "key": "archived", "value": null, "archived": false }
+  ],
+  "tags": [
+    { "text": "#idea and #Ålesund/2026", "tags": ["idea", "ålesund/2026"] },
+    { "text": "café#tag and C# and a#b and https://example.com/?a=#frag", "tags": [] },
+    { "text": "{tags:: [[Smith, John]], #noir}", "tags": ["smith, john", "noir"] },
+    { "text": "`#notatag` #real", "tags": ["real"] }
+  ]
+}

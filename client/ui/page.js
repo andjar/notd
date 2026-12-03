@@ -76,10 +76,11 @@ document.addEventListener('notd:layouts', () => {          // a view was added o
 
 /** One page: its outline, editor and link suggestions. announce: tell the app which page is shown; journal: a day in the journal. */
 export class PageScreen {
-  constructor(root, { announce = true, journal = false } = {}) {
+  constructor(root, { announce = true, journal = false, onEdge = null } = {}) {
     this.root = root;
     this.announce = announce;
     this.journal = journal;
+    this.onEdge = onEdge;
     this.outline = new Outline({ outbox, onChange: (c) => { this.view?.update(c); this.editor?.external(c); this.selection.mark(); } });
     this.view = null;
     this.selection = new Selection(this);  // blocks selected to act on together
@@ -181,6 +182,7 @@ export class PageScreen {
     this.view = new OutlineView(host, this.outline, { link: (id) => pageLink(page.title, id), renderText, zoom, view });
     this.view.render();
     this.editor = new Editor(this.view, this.outline);
+    this.editor.onEdge = this.onEdge;
     this.editor.selection = this.selection;
     this.selection.clear();
     selectWithShift(this);
@@ -193,8 +195,8 @@ export class PageScreen {
     const opened = zoom && this.outline.model.get(zoom);
     if (this.announce && opened && !opened.text && !this.outline.model.hasChildren(zoom)) this.editor.edit(zoom, 'end');   // a new note, to write in
     const add = document.createElement('button');
-    add.className = 'add-block';
-    add.textContent = this.bodied ? 'Add a note' : blocks?.length ? '' : 'Click here to write';
+    add.className = 'add-block' + (!this.bodied && !blocks?.length && !zoom ? ' empty-ready' : '');
+    add.textContent = this.bodied ? 'Add a note' : blocks?.length ? '' : 'Write a note…';
     add.hidden = !!zoom;
     host.hidden = !!this.bodied;
     add.setAttribute('aria-label', 'Add a block');
@@ -261,7 +263,8 @@ export class PageScreen {
     const last = top.at(-1);
     const id = last && last.text === '' && !this.outline.model.hasChildren(last.id) ? last.id
       : this.outline.create({ parent: this.page.id, after: last?.id ?? null });
-    this.root.querySelector('.add-block').textContent = '';
+    const add = this.root.querySelector('.add-block');
+    if (add) { add.textContent = ''; add.classList.remove('empty-ready'); }
     this.editor.edit(id, 'end');
   }
 
@@ -276,24 +279,42 @@ export class PageScreen {
     location.hash = pageLink(this.page.title, id);
   }
 
+  /** A page that does not exist yet: ready to type immediately, created lazily on first input. */
   #missing(title) {
     this.page = null;
     this.view = null;
-    render(html`<div class="missing"><p>There is no page called “${title}” yet.</p>
-      <button @click=${() => this.#create(title)}>Create it</button></div>`, this.root);
-  }
-
-  async #create(title) {
-    if (this.#creating) return;
-    this.#creating = true;
-    try {
-      await api.ops([{ op: 'create', kind: 'page', id: newId(), title }]);
-      this.show(title);
-    } catch (e) {
-      notice(`Could not create page: ${e.message}`, { error: true });
-    } finally {
-      this.#creating = false;
-    }
+    const commit = async (el) => {
+      if (this.#creating) return;
+      const first = el.textContent ?? '';
+      this.#creating = true;
+      const pageId = newId();
+      const blockId = newId();
+      try {
+        await api.ops([
+          { op: 'create', kind: 'page', id: pageId, title },
+          { op: 'create', id: blockId, parent: pageId, text: first },
+        ]);
+        const latest = el.isConnected ? (el.textContent ?? first) : first;
+        forgetCached();
+        await this.show(title);
+        if (this.outline.model.has(blockId)) {
+          if (latest !== first) this.outline.edit(blockId, latest);
+          this.editor?.edit(blockId, latest.length);
+        }
+      } catch (e) {
+        notice(`Could not create page: ${e.message}`, { error: true });
+      } finally {
+        this.#creating = false;
+      }
+    };
+    render(html`<div class="outline"><div class="block ghost"><div class="row">
+      <button class="toggle" hidden tabindex="-1"></button>
+      <span class="bullet"></span>
+      <div class="content" contenteditable="plaintext-only" data-placeholder="Start writing to create this page…"
+        @input=${(e) => { if (e.target.textContent) commit(e.target); }}
+        @keydown=${(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commit(e.target); } }}></div>
+    </div></div></div>`, this.root);
+    if (this.announce) this.root.querySelector('.ghost .content')?.focus({ preventScroll: true });
   }
   #creating = false;
 }

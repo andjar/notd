@@ -64,7 +64,8 @@ export class Autocomplete {
     const caret = getCaret(content);
     const link = typedLink(text, caret);
     const field = !link && typedField(text, caret);
-    const items = link ? (link.kind === '#' && link.query === '' ? [] : await this.#linkItems(link))
+    const items = link
+      ? (link.kind === '#' && link.query === '' ? [] : link.kind === '((' ? await this.#refItems(link) : await this.#linkItems(link))
       : field ? await this.#fieldItems(field) : [];
     if (this.editor.editing !== id || getCaret(content) !== caret) return;   // typed on meanwhile: the next input event answers
     if (!items.length) return this.close();
@@ -80,6 +81,21 @@ export class Autocomplete {
     const put = (title) => () => this.#replace(link.start, completion(link.kind, title), { skip: link.kind === '[[' ? ']]' : '' });
     return [...list.map((t) => ({ label: t, pick: put(t) })),
       ...(q && !list.some((t) => t.toLowerCase() === q.toLowerCase()) ? [{ label: `New page: ${q}`, pick: () => { put(q)(); forgetPages(); } }] : [])];
+  }
+
+  /** Block-reference suggestions after `((`: searches blocks via /api/v1/search once 2+ chars are typed. */
+  async #refItems(link) {
+    const q = link.query.trim();
+    if (q.length < 2) return [];
+    const hits = await api.search(q, 10).catch(() => []);
+    return hits.filter((r) => r.node.kind === 'block').slice(0, 8).map((r) => {
+      const line = r.node.text.replace(/^#{1,3} /, '').split('\n')[0].trim();
+      return {
+        label: line.length > 52 ? line.slice(0, 51) + '…' : line || '(empty)',
+        note: r.pageTitle ?? '',
+        pick: () => this.#replace(link.start, `((${r.node.id}))`, { skip: '))' }),
+      };
+    });
   }
 
   async #fieldItems(f) {

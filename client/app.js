@@ -23,7 +23,7 @@ import { remote } from './lib/remote.js';
 import { syncTemplates, PREFIX as TEMPLATES } from './ui/templates.js';
 import { notice } from './lib/notice.js';
 import { addFileHandler } from './ui/attach.js';
-import { favouritesPanel, recentPanel, calendarPanel, statusPanel, headerPanel } from './panels/sidebar.js';
+import { navPanel, newPagePanel, favouritesPanel, recentPanel, calendarPanel, statusPanel, headerPanel } from './panels/sidebar.js';
 import { layouts } from './lib/layouts.js';
 import { registerCoreLayouts, datedField } from './layouts.js';
 import { showView } from './ui/view.js';
@@ -78,6 +78,13 @@ export const notd = {
         show: (el, view, ctx = {}) => showView(el, view, { renderText, ...ctx }),
         datedField: (key, label) => datedField(key, label),
       }),
+      outline: Object.freeze({
+        mount(el, title, block = null) {
+          const screen = new PageScreen(el, { announce: false });
+          screen.show(title, block);
+          return { dispose: () => screen.dispose(), reload: () => screen.reload() };
+        },
+      }),
     });
   },
 };
@@ -106,6 +113,9 @@ function setupFrame() {
       }
       syncToggles();
     });
+  }
+  for (const button of app.querySelectorAll('[data-nav]')) {
+    button.addEventListener('click', () => (button.dataset.nav === 'back' ? history.back() : history.forward()));
   }
   const closeDrawers = () => {
     if (!app.classList.contains('show-left') && !app.classList.contains('show-right')) return false;
@@ -146,8 +156,10 @@ async function start() {
   setupFrame();
   registerCoreLayouts();
   app.hidden = false;
-  for (const p of [searchPanel({ go }), headerPanel(), parentsPanel(), favouritesPanel(), recentPanel(), calendarPanel(),
-    statusPanel(), pluginsPanel(), safeModePanel()]) panels.register(p);
+  const palette = new Palette(go);
+  const openSwitcher = () => palette.open(commands.context());
+  for (const p of [searchPanel({ open: openSwitcher }), headerPanel(), parentsPanel(), navPanel(), favouritesPanel(), recentPanel(), calendarPanel(),
+    newPagePanel({ open: openSwitcher }), statusPanel(), pluginsPanel(), safeModePanel()]) panels.register(p);
   document.addEventListener('notd:route', (e) => {
     forgetPages();
     remote.clear();
@@ -204,7 +216,7 @@ async function start() {
     const s = own ?? screens.find((x) => x.announce) ?? screens[0];
     return { id: id ?? s?.editor?.editing ?? null, outline: s?.outline, editor: s?.editor, page: s?.page };
   });
-  registerCoreCommands({ palette: new Palette(), go });
+  registerCoreCommands({ palette, go });
   syncTemplates();
   new BlockMenu();
   installKeys();

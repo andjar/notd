@@ -76,50 +76,56 @@ final class Read
     }
 
     /** All nodes under $id in outline order: depth first, siblings by sort key. */
-    public static function descendants(PDO $pdo, string $id): array
+    public static function descendants(PDO $pdo, string $id, bool $skipArchived = false): array
     {
+        $where = $skipArchived ? ' WHERE ' . NOT_ARCHIVED : '';
         $st = $pdo->prepare('WITH RECURSIVE down(id, path) AS (
               SELECT id, sort_key || char(1) || id FROM nodes WHERE parent_id = ?
               UNION ALL
               SELECT n.id, down.path || char(2) || n.sort_key || char(1) || n.id FROM nodes n JOIN down ON n.parent_id = down.id)
-            SELECT n.* FROM down CROSS JOIN nodes n ON n.id = down.id ORDER BY down.path');
+            SELECT n.* FROM down CROSS JOIN nodes n ON n.id = down.id' . $where . ' ORDER BY down.path');
         $st->execute([$id]);
         return array_map([Nodes::class, 'shape'], $st->fetchAll());
     }
 
     /**
      * Blocks that point at a page (links, tags, embeds, also through its aliases) or at a
-     * block (references, embeds), grouped by the page they are on. A page's own blocks are left out.
+     * block (references, embeds), grouped by the page they are on (newest journal days first).
+     * With $tree = true, each block carries its ancestor breadcrumbs and non-archived descendants.
      */
-    public static function backlinks(PDO $pdo, string $id): array
+    public static function backlinks(PDO $pdo, string $id, bool $tree = false): array
     {
         $node = Nodes::get($pdo, $id);
         fail_if($node === null, 404, 'not_found', "No node $id.");
-        if ($node['kind'] === 'block') {
+        if ($node['kind'] === 'block' || $node['kind'] === 'file') {
             $targets = [$id];
-            $kinds = ['ref', 'embed'];
-        } elseif ($node['kind'] === 'file') {
-            $targets = [$id];
-            $kinds = ['file'];
+            $kinds = $node['kind'] === 'block' ? ['ref', 'embed'] : ['file'];
         } else {
-            $targets = [title_key($node['title'] ?? '')];
-            $st = $pdo->prepare("SELECT value FROM fields WHERE node_id = ? AND key = 'alias'");
-            $st->execute([$id]);
-            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $alias) {
-                $targets[] = title_key($alias);
-            }
+            ($st = $pdo->prepare("SELECT value FROM fields WHERE node_id = ? AND key = 'alias'"))->execute([$id]);
+            $targets = [title_key($node['title'] ?? ''), ...array_map('title_key', $st->fetchAll(PDO::FETCH_COLUMN))];
             $kinds = ['link', 'tag', 'embed'];
         }
         $t = implode(',', array_fill(0, count($targets), '?'));
         $k = implode(',', array_fill(0, count($kinds), '?'));
+        $isDay = "p.title_key GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'";
         $st = $pdo->prepare("SELECT DISTINCT n.*, p.title AS page_title FROM links l JOIN nodes n ON n.id = l.from_id
             JOIN nodes p ON p.id = n.page_id WHERE l.target IN ($t) AND l.kind IN ($k) AND n.page_id <> ? AND " . NOT_ARCHIVED . "
-            ORDER BY p.title_key, n.page_id, n.created, n.id");
+            ORDER BY CASE WHEN $isDay THEN 0 ELSE 1 END, CASE WHEN $isDay THEN p.title_key END DESC, p.title_key ASC, n.page_id, n.created, n.id");
         $st->execute([...$targets, ...$kinds, $node['page']]);
         $groups = [];
         foreach ($st->fetchAll() as $row) {
             $groups[$row['page_id']] ??= ['page' => ['id' => $row['page_id'], 'title' => $row['page_title']], 'blocks' => []];
             $groups[$row['page_id']]['blocks'][] = Nodes::shape($row);
+        }
+        if ($tree) {
+            foreach ($groups as &$g) {
+                $ids = array_flip(array_column($g['blocks'], 'id'));
+                $g['blocks'] = array_values(array_filter(array_map(function ($b) use ($pdo, $g, $ids) {
+                    $anc = array_slice(self::above($pdo, $b['id'], $g['page']['id']), 0, -1);
+                    if (array_filter($anc, fn($a) => isset($ids[$a['id']]))) return null;
+                    return $b + ['ancestors' => array_map(fn($a) => ['id' => $a['id'], 'text' => $a['text']], $anc), 'descendants' => self::descendants($pdo, $b['id'], true)];
+                }, $g['blocks'])));
+            }
         }
         return array_values($groups);
     }

@@ -179,9 +179,24 @@ export class Editor {
     if (e.key === 'Enter' && !e.shiftKey && !mod && !e.altKey) {
       return go(() => {
         this.checkpoint();
+        if (text === '' && !m.hasChildren(id) && id !== this.view.zoom && m.get(id)?.parent !== m.pageId && m.get(id)?.parent !== this.view.zoom) {
+          if (o.outdent(id)) this.#refocus(id, 0);
+          return;
+        }
         const created = o.split(id, caret, id === this.view.zoom);  // the zoomed block gets a child, not a sibling out of view
         if (created) { this.#settle(id); this.edit(created, 'start'); }
       });
+    }
+    if (mod && !e.altKey && !e.shiftKey && (e.key === 'b' || e.key === 'B' || e.key === 'i' || e.key === 'I' || e.key === 'e' || e.key === 'E')) {
+      const mark = e.key.toLowerCase() === 'b' ? '**' : e.key.toLowerCase() === 'i' ? '*' : '`';
+      return go(() => this.#wrap(content, id, mark, mark));
+    }
+    if (e.key === '[' && !mod && !e.altKey) {
+      if (hasSelection()) return go(() => this.#wrap(content, id, '[', ']'));
+      if (text[caret - 1] === '[' && text[caret] !== ']') return go(() => this.#splice(content, id, caret, caret, '[]]', caret + 1));
+    }
+    if (e.key === 'Backspace' && !hasSelection() && text.slice(caret - 2, caret + 2) === '[[]]') {
+      return go(() => this.#splice(content, id, caret - 1, caret + 2, '', caret - 1));
     }
     if (e.key === 'Tab') {
       return go(() => {
@@ -236,11 +251,13 @@ export class Editor {
     if (e.key === 'ArrowUp' && !e.shiftKey && !mod && !e.altKey && onFirstLine(content)) {
       const prev = this.#neighbour(id, -1);
       if (prev) go(() => this.edit(prev, 'end'));
+      else if (this.onEdge) go(() => this.onEdge(-1));
       return;
     }
     if (e.key === 'ArrowDown' && !e.shiftKey && !mod && !e.altKey && onLastLine(content)) {
       const next = this.#neighbour(id, 1);
       if (next) go(() => this.edit(next, 'start'));
+      else if (this.onEdge) go(() => this.onEdge(1));
       return;
     }
     if (mod && !e.altKey && (e.key === 'z' || e.key === 'Z' || e.key === 'y' || e.key === 'Y')) {
@@ -267,6 +284,30 @@ export class Editor {
     setCaret(content, caret);
   }
 
+  #splice(content, id, from, to, insert, caret) {
+    this.checkpoint();
+    const text = readText(content);
+    const next = text.slice(0, from) + insert + text.slice(to);
+    content.textContent = next;
+    setCaret(content, caret);
+    this.outline.edit(id, next, { undoable: true });
+    this.savedText = next;
+    content.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  /** Wraps the current selection (or inserts open+close at caret) in raw text; toggles off if already wrapped. */
+  #wrap(content, id, open, close) {
+    const text = readText(content);
+    const [a, b] = getSelectionOffsets(content);
+    const from = Math.min(a, b), to = Math.max(a, b);
+    const unwrap = from !== to && text.slice(from - open.length, from) === open && text.slice(to, to + close.length) === close;
+    const sFrom = unwrap ? from - open.length : from + open.length;
+    const sTo = unwrap ? to - open.length : to + open.length;
+    this.#splice(content, id, unwrap ? from - open.length : from, unwrap ? to + close.length : to,
+      unwrap ? text.slice(from, to) : open + text.slice(from, to) + close, sTo);
+    if (sFrom !== sTo) setSelectionRange(content, sFrom, sTo);
+  }
+
   /** Draws a block that has just been edited by a key, before editing moves on. */
   #settle(id) {
     const content = this.view.contentOf(id);
@@ -283,13 +324,8 @@ export function readText(el) {
   return el.lastChild?.nodeName === 'BR' ? out.slice(0, -1) : out;
 }
 
-/** Caret offset in readText(el) coordinates, counting <br> nodes as '\n'. */
-export function getCaret(el) {
-  const sel = getSelection();
-  if (!sel.rangeCount || !el.contains(sel.focusNode)) return 0;
+function offsetOf(el, target, targetOff) {
   let offset = 0;
-  const target = sel.focusNode;
-  const targetOff = sel.focusOffset;
   if (target === el) {
     const kids = el.childNodes;
     const limit = Math.min(targetOff, kids.length);
@@ -308,6 +344,30 @@ export function getCaret(el) {
     else if (node.nodeName === 'BR' && node !== el.lastChild) offset += 1;
   }
   return offset;
+}
+
+/** Caret offset in readText(el) coordinates, counting <br> nodes as '\n'. */
+export function getCaret(el) {
+  const sel = getSelection();
+  if (!sel.rangeCount || !el.contains(sel.focusNode)) return 0;
+  return offsetOf(el, sel.focusNode, sel.focusOffset);
+}
+
+function getSelectionOffsets(el) {
+  const sel = getSelection();
+  if (!sel.rangeCount || !el.contains(sel.focusNode)) return [0, 0];
+  return [offsetOf(el, sel.anchorNode, sel.anchorOffset), offsetOf(el, sel.focusNode, sel.focusOffset)];
+}
+
+function setSelectionRange(el, start, end) {
+  const node = el.firstChild;
+  if (!node || node.nodeType !== Node.TEXT_NODE) return setCaret(el, end);
+  const r = document.createRange();
+  r.setStart(node, Math.max(0, Math.min(start, node.length)));
+  r.setEnd(node, Math.max(0, Math.min(end, node.length)));
+  const sel = getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
 }
 
 export function setCaret(el, offset) {

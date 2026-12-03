@@ -1,0 +1,60 @@
+/* Right sidebar: stacked, collapsible editable page cards (Shift+Click any link to pin). */
+.rs-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.5rem 0.2rem;
+}
+.rs-head h2 { margin: 0; padding: 0; font-size: 0.72rem; font-weight: 600; color: var(--fg-faint); letter-spacing: 0.02em; }
+.rs-clear { border: 0; background: none; color: var(--fg-faint); font-size: 0.75rem; cursor: pointer; padding: 0.1rem 0.35rem; border-radius: 4px; }
+.rs-clear:hover { background: var(--bg-hover); color: var(--fg); }
+
+.rs-card {
+  margin: 0.35rem 0.35rem 0.5rem;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+}
+.rs-card-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.35rem 0.45rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-soft);
+}
+.rs-card.collapsed .rs-card-bar { border-bottom: 0; }
+.rs-card.collapsed .rs-card-body { display: none; }
+.rs-card-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--fg);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rs-card-title:hover { color: var(--accent); }
+.rs-btn {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 0;
+  padding: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--fg-faint);
+  cursor: pointer;
+}
+.rs-btn:hover { background: var(--bg-hover); color: var(--fg); }
+.rs-btn svg { width: 0.9rem; height: 0.9rem; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.rs-card.collapsed .rs-fold svg { transform: rotate(-90deg); }
+.rs-card-body { --inset: 1.25rem; padding: 0.5rem 0.55rem 0.65rem 0.2rem; font-size: 0.9rem; }
+.rs-card-body .add-block { min-height: 1.5rem; font-size: 0.85rem; }
+.rs-card-body .view-head { padding-left: 0.5rem; gap: 0.4rem; }
+.rs-card-body .page-view > section, .rs-card-body .page-view > details, .rs-card-body .page-view > ul { margin-left: 0.5rem; }

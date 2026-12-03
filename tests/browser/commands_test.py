@@ -28,11 +28,11 @@ def the_palette_runs_commands():
             page.wait_for_selector('.hello')
             page.keyboard.press('Control+k')
             page.wait_for_selector('.menu.palette:not([hidden]) input')
-            page.keyboard.type('dark')
+            page.keyboard.type('>dark')
             assert page.locator('.menu.palette li').all_inner_texts() == ['Switch between light and dark']
             page.keyboard.press('Enter')
             assert page.evaluate('document.documentElement.dataset.theme') in ('dark', 'light')
-            page.keyboard.press('Control+k')
+            page.keyboard.press('Control+Shift+P')
             page.keyboard.type('hello')
             items = page.locator('.menu.palette li').all_inner_texts()
             assert items[0].startswith('Say hello'), items

@@ -39,6 +39,8 @@ final class Query
         $group = null;
         $options = [];
         $mentionsArchived = false;
+        $clauses = array_sum(array_map(fn($p) => ($p[2] === '' && $p[4] === 'OR') ? -1 : (($p[3] === ':' && in_array(strtolower($p[2]), QUERY_OPTIONS, true)) ? 0 : 1), $m));
+        $inherit = $clauses > 1;
         foreach ($m as [, $neg, $key, $opr, $value]) {
             $quoted = strlen($value) >= 2 && $value[0] === '"' && str_ends_with($value, '"');
             $value = $quoted ? substr($value, 1, -1) : $value;
@@ -74,7 +76,7 @@ final class Query
             if ($key === '') {
                 $cond = self::text($value, $quoted);
             } else {
-                $cond = self::filter($key, $opr, $value);
+                $cond = self::filter($key, $opr, $value, $inherit);
             }
             if ($neg === '-') {
                 $cond = ['NOT (' . $cond[0] . ')', $cond[1]];
@@ -138,8 +140,8 @@ final class Query
         return ['groups' => array_values($groups), 'options' => (object) $c['options'], 'more' => $more];
     }
 
-    /** [sql, params] for one filter. */
-    private static function filter(string $key, string $opr, string $value): array
+    /** [sql, params] for one filter. $inherit lets tag:/links: match descendants when combined with other filters. */
+    private static function filter(string $key, string $opr, string $value, bool $inherit = false): array
     {
         $exists = fn(string $extra, array $p) => ['n.id IN (SELECT f.node_id FROM fields f WHERE f.key = ?' . $extra . ')', $p];
         if (isset(self::$filters[$key])) {
@@ -167,7 +169,11 @@ final class Query
             case 'links':
                 self::onlyColon($key, $opr);
                 $kinds = $key === 'tag' ? "'tag'" : "'link', 'tag'";
-                return ["n.id IN (SELECT l.from_id FROM links l WHERE l.kind IN ($kinds) AND l.target = ?)", [title_key(ltrim($value, '#'))]];
+                $target = title_key(ltrim($value, '#'));
+                $sql = $inherit
+                    ? "EXISTS (WITH RECURSIVE anc(id) AS (SELECT n.id UNION ALL SELECT p.parent_id FROM nodes p JOIN anc ON p.id = anc.id WHERE p.parent_id IS NOT NULL) SELECT 1 FROM links l JOIN anc ON l.from_id = anc.id WHERE l.kind IN ($kinds) AND l.target = ?)"
+                    : "n.id IN (SELECT l.from_id FROM links l WHERE l.kind IN ($kinds) AND l.target = ?)";
+                return [$sql, [$target]];
             case 'created':
             case 'updated':
                 $v = self::resolveDate($value);

@@ -62,7 +62,7 @@ export function activate(notd) {
     notd.commands.register({ id: `query-${id}`, title, slash: true, slashOnly: true, run: (ctx) => ctx.insert(`{{query ${q(ctx)}}}`) });
   }
 
-  // On today's journal, above the day's notes: what is late and what is in progress.
+  // On today's journal, above the day's notes: late, due/scheduled today, and in progress.
   notd.layouts.view({
     id: 'agenda', on: 'day', place: 'before', order: 10,
     when: ({ page, zoom }) => !zoom && page.title === todayStr(),
@@ -70,15 +70,70 @@ export function activate(notd) {
     load: async ({ page }) => {
       const day = page.title;
       const q = (s) => notd.api.query(s).then((r) => r.nodes).catch(() => []);
-      const [due, scheduled, doing] = await Promise.all([
-        q(`task:open deadline<${day} sort:deadline limit:50`), q(`task:open scheduled<${day} sort:scheduled limit:50`), q('task:doing sort:start limit:50')]);
+      const [dueLate, schedLate, dueToday, schedToday, doing] = await Promise.all([
+        q(`task:open deadline<${day} sort:deadline limit:50`),
+        q(`task:open scheduled<${day} sort:scheduled limit:50`),
+        q(`task:open deadline:${day} sort:deadline limit:50`),
+        q(`task:open scheduled:${day} sort:scheduled limit:50`),
+        q('task:doing sort:start limit:50'),
+      ]);
       const seen = new Set();
-      const shownInDated = (n) => n.pageTitle !== day
-        && ['deadline', 'scheduled'].some((k) => (n.fields?.[k] ?? []).some((v) => String(v).startsWith(day)));
-      const uniq = (list, checkDated) => list.filter((n) => (!checkDated || !shownInDated(n)) && !seen.has(n.id) && seen.add(n.id));
-      return [{ value: 'Late', nodes: uniq([...due, ...scheduled], true) }, { value: 'In progress', nodes: uniq(doing, false) }].filter((g) => g.nodes.length);
+      const uniq = (list) => list.filter((n) => !seen.has(n.id) && seen.add(n.id));
+      return [
+        { value: 'Late', nodes: uniq([...dueLate, ...schedLate]) },
+        { value: 'Due today', nodes: uniq([...dueToday, ...schedToday]) },
+        { value: 'In progress', nodes: uniq(doing) },
+      ].filter((g) => g.nodes.length);
     },
     fold: 10,
     empty: null,
+  });
+
+  // Virtual task pages (notd/tasks/todo, notd/tasks/waiting) + compact sidebar quick-views.
+  const { html, render } = notd.html;
+  const openTaskView = async (title) => {
+    const exists = (await notd.api.pages().catch(() => [])).some((p) => p.title.toLowerCase() === title.toLowerCase());
+    if (!exists) {
+      try { await notd.api.ops([{ op: 'create', kind: 'page', id: crypto.randomUUID(), title }]); } catch { /* raced */ }
+    }
+    notd.go(title);
+  };
+  notd.layouts.kind({ id: 'todo-page', match: (p) => p.title.toLowerCase() === 'notd/tasks/todo' });
+  notd.layouts.kind({ id: 'waiting-page', match: (p) => p.title.toLowerCase() === 'notd/tasks/waiting' });
+  notd.layouts.view({
+    id: 'todo-list', on: 'tasks.todo-page', place: 'body', order: 10,
+    title: (n) => (n === 1 ? '1 open task' : `${n} open tasks`),
+    query: 'task:open -task:waiting sort:deadline sort:-updated limit:200',
+    filter: true,
+    empty: 'No open tasks.',
+  });
+  notd.layouts.view({
+    id: 'waiting-list', on: 'tasks.waiting-page', place: 'body', order: 10,
+    title: (n) => (n === 1 ? '1 waiting task' : `${n} waiting tasks`),
+    query: 'task:waiting sort:-updated limit:200',
+    filter: true,
+    empty: 'Nothing waiting.',
+  });
+  let seq = 0;
+  notd.panels.register({
+    id: 'views', slot: 'app.left', order: 8,
+    async render(el, ctx) {
+      const token = ++seq;
+      const cur = (ctx.route?.title ?? '').toLowerCase();
+      const count = (q) => notd.api.query(`${q} limit:200`).then((r) => r.nodes.length).catch(() => null);
+      const draw = (todoN, waitN) => render(html`<ul class="links">
+        <li><a href="#/page/notd%2Ftasks%2Ftodo" aria-current=${cur === 'notd/tasks/todo' ? 'page' : 'false'}
+            @click=${(e) => { if (!e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); openTaskView('notd/tasks/todo'); } }}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="2.5"/><path d="m7 10 2.2 2.2L13.5 7.5"/></svg>
+          <span class="link-label">TODO</span>${todoN ? html`<span class="link-count">${todoN}</span>` : ''}</a></li>
+        <li><a href="#/page/notd%2Ftasks%2Fwaiting" aria-current=${cur === 'notd/tasks/waiting' ? 'page' : 'false'}
+            @click=${(e) => { if (!e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); openTaskView('notd/tasks/waiting'); } }}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/></svg>
+          <span class="link-label">WAITING</span>${waitN ? html`<span class="link-count">${waitN}</span>` : ''}</a></li>
+      </ul>`, el);
+      draw(null, null);
+      const [todoN, waitN] = await Promise.all([count('task:open -task:waiting'), count('task:waiting')]);
+      if (token === seq) draw(todoN, waitN);
+    },
   });
 }

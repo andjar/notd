@@ -148,3 +148,16 @@ test('created!=, relative dates, UTF-8 group:, and literal archived search work 
     eq(1, count(Query::run($pdo, 'page:QTest has:archived')['nodes']), 'has:archived reveals archived blocks');
     eq(2, count(Query::run($pdo, 'page:QTest created!=1999-01-01')['nodes']), 'created!= matches active non-1999 nodes');
 });
+
+test('combined links:/tag: queries inherit links from ancestor blocks', function () {
+    $pdo = fresh_db();
+    $day = Read::page($pdo, '2026-12-03')['page']['id'];
+    $topic = new_id();
+    $task = new_id();
+    Ops::apply($pdo, [
+        ['op' => 'create', 'id' => $topic, 'parent' => $day, 'text' => '[[PRERISK]]'],
+        ['op' => 'create', 'id' => $task, 'parent' => $topic, 'text' => 'Screening {priority:: high}'],
+    ]);
+    eq([$topic], array_column(Query::run($pdo, 'links:PRERISK')['nodes'], 'id'), 'standalone links: returns the linking block itself');
+    eq([$task], array_column(Query::run($pdo, 'links:PRERISK priority:high')['nodes'], 'id'), 'combined filter inherits parent [[PRERISK]] link');
+});

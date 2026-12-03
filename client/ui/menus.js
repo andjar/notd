@@ -3,6 +3,12 @@
 // its bullet). They share one small list component.
 
 import { commands, keyLabel } from '../lib/commands.js';
+import { api } from '../lib/api.js';
+import { cached, forgetCached } from '../lib/cache.js';
+import { suggest } from '../lib/links.js';
+import { newId } from '../lib/keys.js';
+import { dayLabel } from '../lib/route.js';
+import { notice } from '../lib/notice.js';
 import { readText, getCaret, setCaret } from './editor.js';
 
 const fold = (s) => s.toLocaleLowerCase();
@@ -47,14 +53,12 @@ class List {
       li.setAttribute('role', 'option');
       li.setAttribute('aria-selected', String(i === this.active));
       li.className = i === this.active ? 'active' : '';
-      const t = document.createElement('span');
-      t.textContent = c.title;
+      const t = Object.assign(document.createElement('span'), { className: 'menu-main' });
+      t.append(Object.assign(document.createElement('span'), { className: 'menu-title', textContent: c.title }));
+      if (c.snippet) t.append(Object.assign(document.createElement('span'), { className: 'menu-snippet', innerHTML: c.snippet }));
       li.append(t);
-      if (c.key) {
-        const k = document.createElement('kbd');
-        k.textContent = keyLabel(c.key);
-        li.append(k);
-      }
+      if (c.key) li.append(Object.assign(document.createElement('kbd'), { textContent: keyLabel(c.key) }));
+      else if (c.badge) li.append(Object.assign(document.createElement('span'), { className: 'menu-badge', textContent: c.badge }));
       return li;
     }));
     list.querySelector('.active')?.scrollIntoView({ block: 'nearest' });
@@ -69,7 +73,7 @@ class List {
       this.draw();
     } else if (e.key === 'Enter' || e.key === 'Tab') {
       if (!this.items.length) return false;
-      this.pick(this.active);
+      this.pick(this.active, e.shiftKey);
     } else if (e.key === 'Escape') {
       this.hide();
     } else {
@@ -80,11 +84,11 @@ class List {
     return true;
   }
 
-  pick(i) {
+  pick(i, shift = false) {
     const item = this.items[i];
     const fn = this.onPick;
     this.hide();
-    if (item && fn) fn(item);
+    if (item && fn) fn(item, shift);
   }
 
   hide() { this.el.hidden = true; }
@@ -97,16 +101,24 @@ const match = (q) => {
   return (c) => { const t = fold(c.title) + ' ' + fold(c.id); return words.every((w) => t.includes(w)); };
 };
 
-/** The command palette: every available command, filtered as you type. */
+/**
+ * Unified Quick Switcher, Full-Text Search & Command Palette (Ctrl/Cmd+K).
+ * Empty: recent pages; typing: instant fuzzy page titles + debounced full-text block search;
+ * starting with ">": commands (or Ctrl+Shift+P). Shift+Enter opens a page in the right sidebar.
+ */
 export class Palette {
-  constructor() {
+  constructor(go) {
+    this.go = go;
     this.list = new List('palette');
     this.input = document.createElement('input');
     this.input.type = 'text';
-    this.input.placeholder = 'Run a command…';
-    this.input.setAttribute('aria-label', 'Command');
+    this.input.placeholder = 'Jump to page, search notes, or type > for commands…';
+    this.input.setAttribute('aria-label', 'Search or command');
     this.list.el.prepend(this.input);
-    this.input.addEventListener('input', () => this.#filter());
+    this.timer = 0;
+    this.hits = [];
+    this.seq = 0;
+    this.input.addEventListener('input', () => this.#onInput());
     this.input.addEventListener('keydown', (e) => this.list.key(e));
     this.input.addEventListener('blur', (e) => {
       if (this.list.el.contains(e.relatedTarget)) return;
@@ -114,18 +126,72 @@ export class Palette {
     });
   }
 
-  open(ctx) {
+  open(ctx, initial = '') {
     this.ctx = ctx;
-    this.input.value = '';
+    this.hits = [];
+    this.input.value = initial;
     this.list.el.hidden = false;
     this.input.focus(); // focus first so any active editor finishes and updates context
-    this.#filter();
+    this.#render();
   }
 
-  #filter() {
-    const items = commands.available(this.ctx, (c) => !c.slashOnly && c.id !== 'palette.open').filter(match(this.input.value));
-    this.list.show(items, (c) => commands.run(c.id, this.ctx));
+  #onInput() {
+    clearTimeout(this.timer);
+    const v = this.input.value;
+    if (v.startsWith('>') || !v.trim()) { this.hits = []; this.#render(); return; }
+    this.#render();
+    const ask = v.trim();
+    const token = ++this.seq;
+    this.timer = setTimeout(async () => {
+      const res = await api.search(ask, 12).catch(() => null);
+      if (res && token === this.seq && this.list.open && this.input.value.trim() === ask) { this.hits = res; this.#render(); }
+    }, 140);
+  }
+
+  async #render() {
+    const raw = this.input.value;
+    if (raw.startsWith('>')) {
+      const items = commands.available(this.ctx, (c) => !c.slashOnly && c.id !== 'palette.open').filter(match(raw.slice(1)));
+      this.list.show(items, (c) => commands.run(c.id, this.ctx));
+      this.list.el.hidden = false;
+      return;
+    }
+    const q = raw.trim();
+    let items = [];
+    if (!q) {
+      let recent = [];
+      try { recent = JSON.parse(localStorage.getItem('notd.recent') ?? '[]') ?? []; } catch { recent = []; }
+      items = [...recent.slice(0, 10).map((t) => ({ kind: 'page', title: dayLabel(t), rawTitle: t, badge: 'Recent' })),
+        { kind: 'commands', title: 'Run a command…', badge: '>' }];
+    } else {
+      const pages = await cached('pages', () => api.pages()).catch(() => []);
+      if (!this.list.open || this.input.value.trim() !== q) return;
+      const titles = suggest(pages, q, 8);
+      const seen = new Set(titles.map((t) => t.toLowerCase()));
+      items = titles.map((t) => ({ kind: 'page', title: dayLabel(t), rawTitle: t, badge: 'Page' }));
+      for (const r of this.hits) {
+        if (r.node.kind === 'page' && !seen.has((r.node.title ?? '').toLowerCase())) {
+          items.push({ kind: 'page', title: dayLabel(r.node.title), rawTitle: r.node.title, badge: 'Page' });
+        } else if (r.node.kind !== 'page') {
+          items.push({ kind: 'block', title: dayLabel(r.pageTitle ?? ''), rawTitle: r.pageTitle, block: r.node.id, snippet: r.snippet });
+        }
+      }
+      if (!pages.some((p) => p.title.toLowerCase() === q.toLowerCase())) {
+        items.push({ kind: 'create', title: `Create page “${q}”`, rawTitle: q, badge: 'New' });
+      }
+    }
+    this.list.show(items, (it, shift) => this.#choose(it, shift));
     this.list.el.hidden = false;
+  }
+
+  async #choose(it, shift) {
+    if (it.kind === 'commands') return this.open(this.ctx, '>');
+    if (it.kind === 'create') {
+      try { await api.ops([{ op: 'create', kind: 'page', id: newId(), title: it.rawTitle }]); forgetCached(); }
+      catch (e) { if (e.code !== 'title_taken') return notice(`Could not create page: ${e.message}`, { error: true }); }
+    }
+    if (shift) document.dispatchEvent(new CustomEvent('notd:open-right', { detail: { title: it.rawTitle, block: it.block ?? null } }));
+    else this.go?.(it.rawTitle, it.block ?? null);
   }
 }
 

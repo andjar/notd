@@ -28,13 +28,15 @@ export function isJournal(title) {
   return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
 }
 
-/** How a page's title is shown: a day as a date in the reader's language ("Friday 27 November",
-    with the year when it is not this year; short: "Fri 27 Nov"), any other title as it is. */
-export function dayLabel(title, { short = false } = {}) {
-  if (!isJournal(title)) return title;
+/** How a page's title is shown: journal days stay compact ISO (2026-12-03), any other title as it is. */
+export function dayLabel(title) {
+  return String(title ?? '');
+}
+
+/** Subtle weekday subtitle for a journal date ("Thursday" or short "Thu"), empty for other pages. */
+export function dayWeekday(title, { short = false } = {}) {
+  if (!isJournal(title)) return '';
   const d = new Date(title + 'T12:00');
-  if (Number.isNaN(d.getTime())) return title;
-  const year = d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' };
-  return d.toLocaleDateString(undefined, short ? { weekday: 'short', day: 'numeric', month: 'short', ...year }
-    : { weekday: 'long', day: 'numeric', month: 'long', ...year });
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleDateString(undefined, { weekday: short ? 'short' : 'long' });
 }

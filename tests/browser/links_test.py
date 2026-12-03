@@ -43,7 +43,7 @@ def suggestions_after_double_brackets_and_hash():
             page.keyboard.press('Escape')
             page.wait_for_selector('[data-panel=status] span:text("Saved")')
             texts = [x['text'] for x in s.api('GET', 'page?title=Trips')['blocks']]
-            assert texts[2] == 'nothing here [[Østfold]] #Trips [[brand new', texts
+            assert texts[2] == 'nothing here [[Østfold]] #Trips [[brand new]]', texts
             assert errors == [], errors
     finally:
         s.stop()
@@ -111,7 +111,8 @@ def a_day_is_shown_as_a_date_and_renamed_by_its_title():
             page = open_page(b, s.url + '#/page/2026-11-02', errors)
             page.wait_for_selector('.page-title h1[data-title="2026-11-02"]')
             label = page.inner_text('.page-title h1')
-            assert label != '2026-11-02' and '2' in label, label
+            assert label == '2026-11-02', label
+            assert page.inner_text('.page-title .day-sub').strip() != ''
             page.click('.page-title h1')
             assert page.inner_text('.page-title h1') == '2026-11-02'
             page.keyboard.press('Escape')
