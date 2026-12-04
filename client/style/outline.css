@@ -6,6 +6,9 @@
 .outline { --guide-x: calc(var(--toggle-w) + var(--bullet-w) / 2); }   /* the column widths are tokens */
 
 .block { position: relative; }
+.outline > .block + .block { margin-top: 0.45rem; }
+.children > .block + .block { margin-top: 0.22rem; }
+.block > .children > .block:first-child { margin-top: 0.2rem; }
 .row {
   display: grid;
   grid-template-columns: var(--toggle-w) var(--bullet-w) minmax(0, 1fr);
@@ -179,15 +182,15 @@
 .drop-target { background: var(--accent-soft); border-radius: var(--radius); }   /* where dropped files will go */
 .md table { border-collapse: collapse; margin: 0.25em 0; max-width: 100%; }
 .md th, .md td { border: 1px solid var(--border); padding: 0.2em 0.5em; }
-.md input[type=checkbox] {   /* crisp instrument checkbox; checked state recedes softly */
+.md input[type=checkbox] {   /* squared Logseq-style checkbox; checked state recedes softly */
   appearance: none;
-  width: 0.92em;
-  height: 0.92em;
-  margin: 0 0.42em 0 0;
-  vertical-align: -0.1em;
+  width: 0.94em;
+  height: 0.94em;
+  margin: 0 0.4em 0 0;
+  vertical-align: -0.11em;
   border: 1.25px solid var(--bullet-c);
-  border-radius: 2.5px;
-  background: var(--bg) no-repeat center / 78%;
+  border-radius: 2px;
+  background: var(--bg) no-repeat center / 76%;
   cursor: pointer;
   transition: background-color 0.12s, border-color 0.12s, opacity 0.12s;
 }
@@ -236,9 +239,9 @@
 .embed ul { margin: 0; padding-left: 1.25em; }
 .embed-title { font: 600 1.05em var(--font-title); color: var(--fg); }
 
-/* The journal: crisp dividers and compact vertical rhythm between days. */
-.journal-day + .journal-day { margin-top: 1.75rem; padding-top: 1.5rem; border-top: 1px solid var(--border); }
-.journal-day > h2 { display: flex; align-items: baseline; margin: 0 0 0.45rem; padding-left: var(--inset); font: 700 1.3rem/1.2 var(--font-title); letter-spacing: -0.02em; }
+/* The journal: generous breathing room and subtle dividers between days. */
+.journal-day + .journal-day { margin-top: 2.5rem; padding-top: 2rem; border-top: 1px solid var(--border); }
+.journal-day > h2 { display: flex; align-items: baseline; margin: 0 0 0.75rem; padding-left: var(--inset); font: 600 1.4rem/1.25 var(--font-title); letter-spacing: -0.02em; }
 .journal-day > h2 a { color: var(--fg); text-decoration: none; }
 .journal-day > h2 a:hover { color: var(--accent); }
 .journal-more { min-height: 2rem; color: var(--fg-faint); font-size: 0.85rem; padding: 0.75rem 0 0.75rem var(--inset); }

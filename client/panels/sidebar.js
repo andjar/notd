@@ -119,7 +119,7 @@ export function calendarPanel() {
   let host = null;
   let selected = '';
   let routeTitle = null;
-  let open = store.get('notd.calOpen', false);
+  let open = store.get('notd.calOpen', true);
   const monthOf = (d) => today(d).slice(0, 7);
 
   async function load() {
@@ -167,7 +167,7 @@ export function calendarPanel() {
   }
 
   return {
-    id: 'calendar', slot: 'app.left', order: 30,
+    id: 'calendar', slot: 'app.left', order: 7,
     render(el, ctx) {
       host = el;
       const t = ctx.route?.title ?? '';

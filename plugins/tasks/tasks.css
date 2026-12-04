@@ -1,21 +1,21 @@
-/* Tasks: clean Logseq-grade checkboxes; zero TODO ghost gap, soft dimming on DONE instead of harsh strikethrough. */
-.task-box { margin-right: 0.42em; }
+/* Tasks: Logseq-style squared checkboxes with explicit TODO / DOING / WAITING / DONE keywords. */
+.task-box { margin-right: 0.38em; }
 .task-box:disabled { opacity: 0.45; cursor: default; }
 .task-keyword {
   border: 0;
-  padding: 0.14em 0.36em;
-  margin-right: 0.28em;
-  border-radius: 3px;
-  font: 600 0.66em/1 var(--font);
-  letter-spacing: 0.04em;
-  vertical-align: 0.12em;
+  padding: 0.12em 0.32em;
+  margin-right: 0.25em;
+  border-radius: 2px;
+  font: 600 0.72em/1 var(--font);
+  letter-spacing: 0.03em;
+  vertical-align: 0.08em;
   cursor: pointer;
   background: var(--bg-soft);
   color: var(--fg-soft);
 }
-.task-keyword:hover { color: var(--fg); }
-.task-todo { position: absolute; width: 2px; height: 2px; margin-left: -0.25em; padding: 0; overflow: hidden; opacity: 0; }
-.task-done { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); border: 0; }
+.task-keyword:hover { background: var(--bg-hover); color: var(--fg); }
+.task-todo { background: none; padding-inline: 0.15em; color: var(--fg-soft); }
+.task-done { background: none; padding-inline: 0.15em; color: var(--fg-faint); }
 .task-doing { background: var(--accent-soft); color: var(--accent); }
 .task-waiting { background: var(--warn-bg); color: var(--warn-fg); }
 .content:has(> p > .task-done) > p:first-child, .query-text:has(> p > .task-done) > p:first-child {
@@ -30,8 +30,8 @@
   text-decoration-color: var(--fg-faint);
 }
 
-/* To do, on today's journal: a soft box in line with the notes, only when it has something to show. */
-.page-view.view-tasks-agenda { margin: 0 0 1.25rem var(--inset); padding: 0.55rem 0.9rem 0.65rem; background: var(--card-bg); border-radius: var(--radius-lg); }
+/* To do, on today's journal: a calm soft box with generous breathing room. */
+.page-view.view-tasks-agenda { margin: 0 0 1.6rem var(--inset); padding: 0.7rem 1rem 0.8rem; background: var(--card-bg); border-radius: var(--radius-lg); }
 .page-view.view-tasks-agenda > .view-title, .page-view.view-tasks-agenda > section, .page-view.view-tasks-agenda > details { margin-left: 0; padding-left: 0; }
 .view-tasks-agenda section h4 { margin-top: 0.3rem; }
 .agenda .overdue { color: var(--danger); }

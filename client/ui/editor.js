@@ -477,7 +477,7 @@ export function clickOffset(e, content, raw) {
   if (startEl && (startEl.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING)) r.setStartAfter(startEl);
   else r.selectNodeContents(content);
   r.setEnd(node, offset);
-  const drawn = r.toString();
+  const drawn = startEl ? r.toString().replace(/^ /, '') : r.toString();
   const lead = raw.match(/^(?:#{1,3} )?(?:(?:TODO|DOING|WAITING|DONE|CANCELLED) )?/)?.[0].length ?? 0;
   // The drawn text leaves out markup and start-syntax; find where the text before the click ends in raw.
   const tail = drawn.slice(-12);

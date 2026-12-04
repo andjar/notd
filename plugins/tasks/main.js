@@ -17,7 +17,7 @@ export function activate(notd) {
       const k = m[1];
       const done = k === 'DONE' || k === 'CANCELLED';
       return `<input type="checkbox" class="task-box" data-command="tasks.toggle" aria-label="Done"${done ? ' checked' : ''}${k === 'CANCELLED' ? ' disabled' : ''}>`
-        + `<button type="button" class="task-keyword task-${k.toLowerCase()}" data-command="tasks.next" title="Change state">${esc(k)}</button>${k === 'TODO' || k === 'DONE' ? '' : ' '}`;
+        + `<button type="button" class="task-keyword task-${k.toLowerCase()}" data-command="tasks.next" title="Change state">${esc(k)}</button> `;
     },
   });
 
@@ -117,7 +117,7 @@ export function activate(notd) {
   });
   let seq = 0;
   notd.panels.register({
-    id: 'views', slot: 'app.left', order: 8,
+    id: 'views', slot: 'app.left', order: 9,
     async render(el, ctx) {
       const token = ++seq;
       const cur = (ctx.route?.title ?? '').toLowerCase();

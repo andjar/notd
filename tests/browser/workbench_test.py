@@ -112,8 +112,8 @@ def formatting_shortcuts_enter_outdent_and_property_strip():
             page.evaluate("location.hash = '#/page/2026-12-03'")
             tcontent = page.locator(f'.block[data-id="{B_TASK}"] .content')
             tcontent.wait_for()
-            box = tcontent.bounding_box()
-            page.mouse.click(box['x'] + 21, box['y'] + 8)
+            kw = page.locator(f'.block[data-id="{B_TASK}"] .task-keyword').bounding_box()
+            page.mouse.click(kw['x'] + kw['width'] + 4, kw['y'] + kw['height'] / 2)
             page.keyboard.type('Quick ')
             page.keyboard.press('End')
             page.keyboard.press('Enter')  # creates empty sibling block

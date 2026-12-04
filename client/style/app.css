@@ -36,15 +36,15 @@ a { color: var(--accent); }
 .left, .right { background: var(--bg-soft); min-width: 0; }
 .left { grid-area: left; display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--border); }
 .right { grid-area: right; overflow: auto; border-left: 1px solid var(--border); }
-.left-panels { flex: 1; overflow: auto; display: flex; flex-direction: column; padding: 0 0.5rem 0.75rem; }
+.left-panels { flex: 1; overflow: auto; display: flex; flex-direction: column; padding: 0 0.7rem 0.75rem; }
 .brand {
   display: flex;
   align-items: center;
   flex: none;
   height: var(--bar-h);
-  padding: 0 1rem;
-  font: 700 1.05rem/1 var(--font-title);
-  letter-spacing: -0.02em;
+  padding: 0 1.1rem;
+  font: 600 1.05rem/1 var(--font-title);
+  letter-spacing: -0.015em;
   color: var(--fg);
   text-decoration: none;
 }
@@ -56,10 +56,10 @@ a { color: var(--accent); }
   align-items: center;
   gap: 0.15rem;
   min-height: var(--bar-h);
-  padding: 0 0.5rem;
+  padding: 0 0.75rem;
 }
 .topbar-slot { flex: 1; display: flex; align-items: center; gap: var(--gap); min-width: 0; }
-.main { grid-area: main; overflow: auto; padding: 0.9rem 2rem 30vh; min-width: 0; }
+.main { grid-area: main; overflow: auto; padding: 2rem 3rem 30vh; min-width: 0; }
 .main > * { max-width: var(--page-w); margin-inline: auto; }
 .left-panels, .right, .main { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 
@@ -89,9 +89,10 @@ a { color: var(--accent); }
 /* Panels in the sidebars: grouped by space, not lines; headings are small and in sentence case. */
 .panel { padding: 0.5rem; }
 .left-panels > .panel, .right > .panel { padding: 0.15rem 0.15rem; }
-.left-panels > .panel + .panel, .right > .panel + .panel { margin-top: 0.5rem; }
+.left-panels > .panel + .panel, .right > .panel + .panel { margin-top: 0.65rem; }
 .left-panels > .panel:is([data-panel="nav"], [data-panel="pages:nav"], [data-panel="tasks:views"]) { padding: 0 0.15rem; margin-top: 1px; }
-.left-panels > .panel[data-panel="tasks:views"] { margin-top: 0.35rem; }
+.left-panels > .panel[data-panel="calendar"] { margin-top: 0.55rem; padding-bottom: 0.35rem; border-bottom: 1px solid var(--border); }
+.left-panels > .panel[data-panel="tasks:views"] { margin-top: 0.5rem; }
 .left-panels > .panel h2, .rs-head h2 { font-size: 0.68rem; font-weight: 600; line-height: 1.4; text-transform: uppercase; letter-spacing: 0.05em; color: var(--fg-faint); margin: 0 0 0.15rem; padding: 0 0.5rem; }
 .panel h2 { font-size: 0.8rem; font-weight: 600; line-height: 1.4; color: var(--fg-soft); margin: 0 0 0.2rem; padding: 0 0.5rem; }
 .panel-error { color: var(--danger); font-size: 0.82rem; }
@@ -101,8 +102,8 @@ a { color: var(--accent); }
 .links a {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.22rem 0.5rem;
+  gap: 0.5rem;
+  padding: 0.28rem 0.55rem;
   border-radius: var(--radius);
   color: var(--fg);
   text-decoration: none;
@@ -278,10 +279,10 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 0
 
 /* The page title, with a star for the favourites. Titles sit in line with the note text. */
 [data-slot="page.header"] > .panel { padding: 0; }
-.page-title { --title-size: 1.65rem; display: flex; align-items: baseline; gap: 0.35rem; padding-left: var(--inset); margin-bottom: 0.75rem; }
+.page-title { --title-size: 1.7rem; display: flex; align-items: baseline; gap: 0.35rem; padding-left: var(--inset); margin-bottom: 1.1rem; }
 .page-title h1 {
   margin: 0;
-  font: 700 var(--title-size)/1.2 var(--font-title);
+  font: 600 var(--title-size)/1.25 var(--font-title);
   letter-spacing: -0.02em;
   overflow-wrap: anywhere;
   cursor: text;
