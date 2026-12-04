@@ -1,33 +1,23 @@
-/* Tasks: Logseq-style squared checkboxes with explicit TODO / DOING / WAITING / DONE keywords. */
-.task-box { margin-right: 0.38em; }
-.task-box:disabled { opacity: 0.45; cursor: default; }
+/* Tasks, as in Logseq's Markdown version: the checkbox (client/style/outline.css), then TODO or DOING
+   small and bold in the link colour, at 70%; WAITING the same in the text colour. A finished or
+   cancelled task shows no word, and its first line is struck through at 70%; a cancelled one has no box. */
 .task-keyword {
   border: 0;
-  padding: 0.12em 0.32em;
-  margin-right: 0.25em;
-  border-radius: 2px;
-  font: 600 0.72em/1 var(--font);
-  letter-spacing: 0.03em;
-  vertical-align: 0.08em;
+  padding: 2px 4px;
+  margin: 0 2px 0 0;
+  border-radius: 0;
+  background: none;
+  font: 650 85%/1 var(--font);
+  color: var(--accent);
+  opacity: 0.7;
   cursor: pointer;
-  background: var(--bg-soft);
-  color: var(--fg-soft);
 }
-.task-keyword:hover { background: var(--bg-hover); color: var(--fg); }
-.task-todo { background: none; padding-inline: 0.15em; color: var(--fg-soft); }
-.task-done { background: none; padding-inline: 0.15em; color: var(--fg-faint); }
-.task-doing { background: var(--accent-soft); color: var(--accent); }
-.task-waiting { background: var(--warn-bg); color: var(--warn-fg); }
-.content:has(> p > .task-done) > p:first-child, .query-text:has(> p > .task-done) > p:first-child {
-  color: var(--fg-soft);
-  opacity: 0.65;
-  text-decoration: none;
-}
-.content:has(> p > .task-cancelled) > p:first-child, .query-text:has(> p > .task-cancelled) > p:first-child {
-  color: var(--fg-faint);
-  opacity: 0.65;
+.task-keyword:hover, .task-keyword:focus-visible { color: var(--accent-strong); opacity: 1; }
+.task-waiting { color: var(--fg); }
+.task-done, .task-cancelled, .task-box:disabled { display: none; }
+.content:has(> p > .task-done, > p > .task-cancelled) > p:first-child, .query-text:has(> p > .task-done, > p > .task-cancelled) > p:first-child {
+  opacity: 0.7;
   text-decoration: line-through;
-  text-decoration-color: var(--fg-faint);
 }
 
 /* To do, on today's journal: a calm soft box with generous breathing room. */
