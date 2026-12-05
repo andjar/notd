@@ -1,26 +1,21 @@
-# Apache configuration for notd. Works in the web root and in a sub-folder.
-# (PHP's built-in server ignores this file; use `php -S localhost:8000 router.php`.)
-
+# notd on Apache: everything goes through index.php except the app's own files
+# under client/. Nothing else in this folder (the data, server code, tools,
+# tests, config.local.php) is ever served as a file.
 Options -Indexes
+DirectoryIndex index.php
 
 <IfModule mod_rewrite.c>
-    RewriteEngine On
-
-    # Private: repository internals, local settings, library code, dot files.
-    RewriteRule ^(docs|\.git|\.github|\.cursor)(/|$) - [F,L,NC]
-    RewriteRule (^|/)\.(?!well-known/) - [F,L]
-    RewriteRule ^(config(\.local)?(\.example)?\.php|router\.php|composer\.(json|lock))$ - [F,L,NC]
-    RewriteRule ^api/[^/]+\.php$ - [F,L,NC]
-    RewriteRule ^assets/template/.*\.php$ - [F,L,NC]
-
-    # Nothing in uploads/ is ever executed.
-    RewriteRule ^uploads/.*\.(php\d?|phtml|phar)$ - [F,L,NC]
-
-    # /api/v1/pages works as well as /api/v1/pages.php
-    RewriteCond %{REQUEST_FILENAME} !-f
-    RewriteCond %{REQUEST_FILENAME} !-d
-    RewriteCond %{REQUEST_FILENAME}.php -f
-    RewriteRule ^api/v1/([A-Za-z0-9_-]+)$ api/v1/$1.php [L]
+  RewriteEngine On
+  RewriteRule ^client/index\.html$ index.php [L]
+  RewriteRule ^client/ - [L]
+  RewriteRule ^index\.php$ - [L]
+  RewriteRule ^ index.php [L]
 </IfModule>
 
-# db/ and tests/ carry their own .htaccess that denies everything.
+<IfModule !mod_rewrite.c>
+  # Without mod_rewrite, refuse everything that must never be served directly (works at root or in a subfolder).
+  <FilesMatch "^(config\.local\.php|.*\.sqlite.*|secret)$">
+    Require all denied
+  </FilesMatch>
+  RedirectMatch 404 (^|/)(data|server|tools|tests|plugins/.+\.php|actions|staging-data|\.git)(/|$)
+</IfModule>

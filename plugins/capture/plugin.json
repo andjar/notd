@@ -1,0 +1,9 @@
+{
+  "name": "capture",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Capture from anywhere: a bookmarklet (or a link from a phone) sends the page you are on, its title and the text you selected to the inbox page or to today's journal, with a note of your own.",
+  "browser": "main.js",
+  "server": "server.php",
+  "styles": ["capture.css"]
+}

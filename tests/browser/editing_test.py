@@ -1,196 +1,212 @@
-"""
-Browser tests for editing behaviour: split/join, undo/redo, suggestions,
-zoom, tasks, page actions (favourite, rename, delete, export).
+"""Editing keys, one test each: typing, Enter, Shift+Enter, Tab, Shift+Tab,
+Backspace, Delete, arrows, Alt+Shift+arrows, Ctrl+arrows, Escape, undo and redo.
+Every test also checks that the server ends up with the same outline."""
+from support import Server, browser, open_page, test, run
 
-    python3 tests/browser/editing_test.py   (server as in outline_test.py)
-"""
-import os, sys, urllib.request
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from outline_test import (Ctx, seed, api, server_tree, dom, focus, wait_synced, check, results, set_latency, RUN, BASE,
-                          sync_playwright, urllib)
-
-
-def expect(test, page, page_id, expected):
-    wait_synced(page)
-    check(test + ': DOM', dom(page) == expected, f'expected {expected}\n      got {dom(page)}')
-    check(test + ': server', server_tree(page_id) == expected, f'expected {expected}\n      got {server_tree(page_id)}')
+PAGE = 'Editing'
+OUTLINE = """() => { const out = []; const walk = (el, d) => { for (const b of el.querySelectorAll(':scope > .block')) {
+  out.push('  '.repeat(d) + (b.classList.contains('editing') ? b.querySelector(':scope > .row > .content').textContent : b.querySelector(':scope > .row > .content').textContent));
+  walk(b.querySelector(':scope > .children'), d + 1); } }; walk(document.querySelector('.outline'), 0); return out; }"""
 
 
-def caret_at(page, text, offset):
-    focus(page, text, 'Home')
-    for _ in range(offset):
-        page.keyboard.press('ArrowRight')
+def server_outline(s):
+    data = s.api('GET', 'page?title=' + PAGE)
+    depth = {data['page']['id']: -1}
+    out = []
+    for b in data['blocks']:
+        depth[b['id']] = depth[b['parent']] + 1
+        out.append('  ' * depth[b['id']] + b['text'])
+    return out
 
 
-def test_enter_splits_at_caret(ctx):
-    pg, ids = seed(f'E-split-{RUN}', ['HelloWorld', 'B'])
-    page = ctx.open(pg['name'])
-    caret_at(page, 'HelloWorld', 5)
-    page.keyboard.press('Enter')
-    page.keyboard.type('!')
-    expect('Enter splits the note at the caret', page, pg['id'], ['Hello', '!World', 'B'])
+def caret(page):
+    return page.evaluate("""() => { const s = getSelection(); const el = document.activeElement;
+      const r = document.createRange(); r.selectNodeContents(el); r.setEnd(s.focusNode, s.focusOffset); return [el.closest('.block').dataset.id, r.toString().length]; }""")
 
 
-def test_enter_at_end_and_on_parent(ctx):
-    pg, ids = seed(f'E-enter-{RUN}', ['A', ' a1', 'B'])
-    page = ctx.open(pg['name'])
-    focus(page, 'B'); page.keyboard.press('Enter'); page.keyboard.type('C')
-    focus(page, 'A'); page.keyboard.press('Enter'); page.keyboard.type('a0')
-    expect('Enter at the end: new sibling; on an open parent: first child', page, pg['id'], ['A', ' a0', ' a1', 'B', 'C'])
+class Session:
+    def __init__(self, b, s, lines=()):
+        self.s = s
+        if lines:
+            pid = '01900000-0000-7000-8000-0000000000a1'
+            ops = [{'op': 'create', 'kind': 'page', 'id': pid, 'title': PAGE}]
+            parents = [pid]
+            for i, line in enumerate(lines):
+                d = (len(line) - len(line.lstrip(' '))) // 2
+                bid = f'01900000-0000-7000-8000-{i + 1:012d}'
+                ops.append({'op': 'create', 'id': bid, 'parent': parents[d], 'text': line.strip(' ')})
+                parents = parents[:d + 1] + [bid]
+            s.ops(*ops)
+        else:
+            s.ops({'op': 'create', 'kind': 'page', 'title': PAGE})
+        self.errors = []
+        self.page = open_page(b, s.url + '#/page/' + PAGE, self.errors)
+        self.page.wait_for_selector('.outline', state='attached')
+
+    def click(self, text):
+        self.page.click(f'.content:text-is("{text}")')
+
+    def outline(self):
+        return self.page.evaluate(OUTLINE)
+
+    def saved(self):
+        self.page.locator('.content[contenteditable]').evaluate('el => el.blur()') if self.page.locator('.content[contenteditable]').count() else None
+        self.page.wait_for_selector('[data-panel=status] span:text("Saved")')
+        self.page.wait_for_timeout(50)
+        return server_outline(self.s)
+
+    def check(self, expected):
+        assert self.outline() == expected, self.outline()
+        got = self.saved()
+        assert got == expected, ('server', got)
+        assert self.errors == [], self.errors
 
 
-def test_enter_on_empty_nested_note_outdents(ctx):
-    pg, ids = seed(f'E-outdent-{RUN}', ['A', ' a1'])
-    page = ctx.open(pg['name'])
-    focus(page, 'a1'); page.keyboard.press('Enter'); page.keyboard.press('Enter'); page.keyboard.type('B')
-    expect('Enter on an empty last child moves it out', page, pg['id'], ['A', ' a1', 'B'])
-
-
-def test_backspace_joins(ctx):
-    pg, ids = seed(f'E-join-{RUN}', ['Hello', 'World', 'C'])
-    page = ctx.open(pg['name'])
-    focus(page, 'World', 'Home')
-    page.keyboard.press('Backspace')
-    page.keyboard.type('-')
-    expect('Backspace at the start joins with the note above, caret at the seam', page, pg['id'], ['Hello-World', 'C'])
-
-
-def test_undo_redo_structure(ctx):
-    pg, ids = seed(f'E-undo-{RUN}', ['A', 'B', 'C'])
-    page = ctx.open(pg['name'])
-    focus(page, 'C'); page.keyboard.press('Tab')
-    expect('indent', page, pg['id'], ['A', 'B', ' C'])
-    page.keyboard.press('Control+z')
-    expect('undo the indent', page, pg['id'], ['A', 'B', 'C'])
-    page.keyboard.press('Control+Shift+z')
-    expect('redo the indent', page, pg['id'], ['A', 'B', ' C'])
-
-
-def test_undo_delete(ctx):
-    pg, ids = seed(f'E-undodel-{RUN}', ['A', 'B', ' b1', 'C'])
-    page = ctx.open(pg['name'])
-    page.locator(f'.note-bullet[data-note-id="{ids["B"]}"]').click(button='right')
-    page.locator('.menu-item[data-action="delete"]').click()
-    page.locator('.notd-dialog .button-danger').click()
-    expect('delete a note with a child', page, pg['id'], ['A', 'C'])
-    page.locator('body').click(position={'x': 5, 'y': 5})
-    page.keyboard.press('Control+z')
-    expect('undo brings both back', page, pg['id'], ['A', 'B', ' b1', 'C'])
-
-
-def test_typing_undo_is_native(ctx):
-    pg, ids = seed(f'E-typeundo-{RUN}', ['A'])
-    page = ctx.open(pg['name'])
-    focus(page, 'A'); page.keyboard.type('bc')
-    # The browser decides how typing is grouped for undo; enough presses take it all back,
-    # and once the typing is gone, further presses must not undo outline changes.
-    for _ in range(3):
-        page.keyboard.press('Control+z')
-    page.locator('body').click(position={'x': 5, 'y': 5})
-    wait_synced(page)
-    check('Ctrl+Z right after typing undoes the typing', server_tree(pg['id']) == ['A'], str(server_tree(pg['id'])))
-
-
-def test_page_link_suggestions(ctx):
-    target = f'E-target-{RUN}'
-    api('pages.php', {'name': target})
-    pg, ids = seed(f'E-link-{RUN}', ['A'])
-    page = ctx.open(pg['name'])
-    focus(page, 'A'); page.keyboard.type(' [[' + target)
-    page.wait_for_selector('.autocomplete-popup:not([hidden]) li', timeout=5000)
-    page.keyboard.press('Enter')
-    page.keyboard.type(' end')
-    page.locator('body').click(position={'x': 5, 'y': 5})
-    wait_synced(page)
-    check('[[ suggests pages and completes the link', server_tree(pg['id']) == [f'A [[{target}]] end'], str(server_tree(pg['id'])))
-
-
-def test_zoom(ctx):
-    pg, ids = seed(f'E-zoom-{RUN}', ['A', ' a1', '  a2', 'B'])
-    page = ctx.open(pg['name'])
-    page.locator(f'.note-bullet[data-note-id="{ids["a1"]}"]').click()
-    visible = [t.strip() for t in page.locator('#notes-container .note-content:visible').all_text_contents()]
-    check('zoom shows the note and its children only', visible == ['a1', 'a2'], str(visible))
-    crumbs = page.locator('#note-focus-breadcrumbs-container').inner_text()
-    check('breadcrumbs show the path', 'A' in crumbs and pg['name'] in crumbs, crumbs)
-    page.locator('#note-focus-breadcrumbs-container a').first.click()
-    visible = [t.strip() for t in page.locator('#notes-container .note-content:visible').all_text_contents()]
-    check('zoom out shows everything', visible == ['A', 'a1', 'a2', 'B'], str(visible))
-
-
-def test_task_checkbox(ctx):
-    pg, ids = seed(f'E-task-{RUN}', ['TODO buy milk'])
-    page = ctx.open(pg['name'])
-    page.locator('.task-checkbox').first.click()
-    wait_synced(page)
-    check('ticking a task marks it DONE', server_tree(pg['id']) == ['DONE buy milk'], str(server_tree(pg['id'])))
-
-
-def test_favorite_rename_export_delete(ctx):
-    pg, ids = seed(f'E-page-{RUN}', ['first', ' second'])
-    page = ctx.open(pg['name'])
-    page.locator('#favorite-toggle').click()
-    page.wait_for_function("() => document.getElementById('favorite-toggle').textContent === '★'", timeout=5000)
-    check('star marks the page as favourite', api('pages.php?id=%d' % pg['id'])['properties'].get('favorite') is not None)
-
-    md = urllib.request.urlopen(BASE + 'api/v1/export.php?page=' + urllib.parse.quote(pg['name'])).read().decode()
-    check('export gives the outline as Markdown', '- first\n\t- second' in md, md[:200])
-
-    new_name = f'E-renamed-{RUN}'
-    page.locator('#page-properties-gear').click()
-    page.fill('#page-name-input', new_name)
-    page.locator('#save-page-content-btn').click()
-    page.wait_for_url('**page=' + new_name, timeout=5000)
-    page.wait_for_selector('#notes-container .note-item')
-    check('rename keeps the notes', dom(page) == ['first', ' second'], str(dom(page)))
-
-    page.locator('#page-properties-gear').click()
-    page.locator('#page-delete-button').click()
-    page.locator('.notd-dialog .button-danger').click()
-    page.wait_for_url(lambda url: 'page=' + new_name not in url, timeout=5000)
-    try:
-        api('pages.php?id=%d' % pg['id'])
-        gone = False
-    except Exception:
-        gone = True
-    check('delete removes the page', gone)
-
-
-def test_embeds(ctx):
-    src, sids = seed(f'E-src-{RUN}', ['embedded text', ' embedded child'])
-    pg, ids = seed(f'E-embed-{RUN}', ['see !{{%s}}' % sids['embedded text']])
-    page = ctx.open(pg['name'])
-    page.wait_for_selector('.embedded-note-tree', timeout=5000)
-    text = page.locator('.embedded-note-tree').inner_text()
-    check('transclusion shows the note and its children', 'embedded text' in text and 'embedded child' in text, text)
-
-
-def main():
-    only = sys.argv[1] if len(sys.argv) > 1 else ''
-    tests = [(n, f) for n, f in globals().items() if n.startswith('test_') and only in n]
-    set_latency(0)
-    with sync_playwright() as p:
-        for name, fn in tests:
-            ctx = Ctx(p)
-            before = len(results)
+def case(lines=()):
+    def wrap(fn):
+        def runner():
+            s = Server()
             try:
-                fn(ctx)
-            except Exception as e:
-                check(name + ': raised', False, repr(e)[:300])
+                with browser() as b:
+                    fn(Session(b, s, lines))
             finally:
-                set_latency(0)
-                if ctx.errors:
-                    check(name + ': no page errors/dialogs', False, '; '.join(ctx.errors[:3]))
-                ctx.close()
-            ok = all(r[1] for r in results[before:])
-            print(('ok   ' if ok else 'FAIL ') + name)
-            for r in results[before:]:
-                if not r[1]:
-                    print('     -', r[0], '\n      ', r[2])
-    failed = [r for r in results if not r[1]]
-    print(f'\n{len(results) - len(failed)} checks passed, {len(failed)} failed')
-    sys.exit(1 if failed else 0)
+                s.stop()
+        runner.__name__ = fn.__name__
+        return test(runner)
+    return wrap
+
+
+@case()
+def typing_into_an_empty_page(t):
+    t.page.click('.add-block')
+    t.page.keyboard.type('Hello, Østfold')
+    t.check(['Hello, Østfold'])
+
+
+@case(['hello world'])
+def enter_splits_the_block_at_the_caret(t):
+    t.click('hello world')
+    t.page.keyboard.press('End')
+    for _ in range(6):
+        t.page.keyboard.press('ArrowLeft')
+    t.page.keyboard.press('Enter')
+    t.page.keyboard.type('new ')
+    t.check(['hello', 'new  world'])
+
+
+@case(['one'])
+def shift_enter_adds_a_line_inside_the_block(t):
+    t.click('one')
+    t.page.keyboard.press('End')
+    t.page.keyboard.press('Shift+Enter')
+    t.page.keyboard.type('two')
+    t.check(['one\ntwo'])
+
+
+@case(['a', 'b', 'c'])
+def tab_indents_and_shift_tab_outdents_keeping_the_caret(t):
+    t.click('b')
+    t.page.keyboard.press('End')
+    t.page.keyboard.press('Tab')
+    assert t.outline() == ['a', '  b', 'c']
+    t.page.keyboard.type('!')
+    t.page.keyboard.press('ArrowDown')
+    t.page.keyboard.press('Tab')
+    t.page.keyboard.press('Tab')
+    t.page.keyboard.press('Shift+Tab')
+    t.check(['a', '  b!', '  c'])
+
+
+@case(['first', 'second', '  child'])
+def backspace_at_the_start_joins_with_the_block_above(t):
+    t.click('second')
+    t.page.keyboard.press('Home')
+    t.page.keyboard.press('Backspace')
+    assert caret(t.page)[1] == 5
+    t.page.keyboard.type('|')
+    t.check(['first|second', '  child'])
+
+
+@case(['keep', ''])
+def backspace_in_an_empty_block_removes_it(t):
+    t.page.click('.block:nth-child(2) .content')
+    t.page.keyboard.press('Backspace')
+    t.page.keyboard.type('!')
+    t.check(['keep!'])
+
+
+@case(['left', 'right'])
+def delete_at_the_end_joins_the_block_below(t):
+    t.click('left')
+    t.page.keyboard.press('End')
+    t.page.keyboard.press('Delete')
+    t.page.keyboard.type('-')
+    t.check(['left-right'])
+
+
+@case(['top', 'middle line', 'bottom'])
+def arrows_move_between_blocks_on_the_first_and_last_line(t):
+    t.click('middle line')
+    t.page.keyboard.press('ArrowUp')
+    t.page.keyboard.type('1')
+    t.page.keyboard.press('ArrowDown')
+    t.page.keyboard.press('ArrowDown')
+    t.page.keyboard.type('3')
+    t.check(['top1', 'middle line', '3bottom'])
+
+
+@case(['a', 'b', '  b1', 'c'])
+def alt_shift_arrows_move_the_block_with_its_children(t):
+    t.click('b')
+    t.page.keyboard.press('Alt+Shift+ArrowUp')
+    assert t.outline() == ['b', '  b1', 'a', 'c']
+    t.page.keyboard.press('Alt+Shift+ArrowDown')
+    t.page.keyboard.press('Alt+Shift+ArrowDown')
+    t.page.keyboard.type('!')
+    t.check(['a', 'c', 'b!', '  b1'])
+
+
+@case(['parent', '  child'])
+def ctrl_arrows_fold_and_unfold(t):
+    t.click('parent')
+    t.page.keyboard.press('Control+ArrowUp')
+    assert t.page.locator('.block.collapsed').count() == 1
+    assert not t.page.locator('.content:text-is("child")').is_visible()
+    t.page.keyboard.press('Control+ArrowDown')
+    assert t.page.locator('.block.collapsed').count() == 0
+    t.page.click('.toggle')
+    assert t.page.locator('.block.collapsed').count() == 1
+    t.saved()
+    assert t.s.api('GET', 'page?title=' + PAGE)['blocks'][0]['collapsed'] is True
+
+
+@case(['# Title', 'text'])
+def escape_stops_editing_and_shows_the_text_again(t):
+    t.page.click('.row.h1 .content')
+    assert t.page.locator('.content[contenteditable]').text_content() == '# Title'
+    t.page.keyboard.press('Escape')
+    assert t.page.locator('.content[contenteditable]').count() == 0
+    assert t.page.locator('.row.h1 .content').text_content() == 'Title'
+    assert t.saved() == ['# Title', 'text'], 'the text is unchanged'
+    assert t.errors == [], t.errors
+
+
+@case(['one two'])
+def undo_and_redo_work_on_whole_actions(t):
+    t.click('one two')
+    t.page.keyboard.press('End')
+    for _ in range(4):
+        t.page.keyboard.press('ArrowLeft')
+    t.page.keyboard.press('Enter')
+    t.page.keyboard.press('Tab')
+    assert t.outline() == ['one', '   two']
+    t.page.keyboard.press('Control+z')
+    assert t.outline() == ['one', ' two']
+    t.page.keyboard.press('Control+z')
+    assert t.outline() == ['one two']
+    t.page.keyboard.press('Control+Shift+z')
+    t.check(['one', ' two'])
 
 
 if __name__ == '__main__':
-    main()
+    run()

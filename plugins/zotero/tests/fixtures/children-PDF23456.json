@@ -1,0 +1,76 @@
+[
+ {
+  "key": "ANN23452",
+  "version": 4,
+  "library": {
+   "type": "user",
+   "id": 0,
+   "name": "My Library"
+  },
+  "meta": {},
+  "data": {
+   "key": "ANN23452",
+   "itemType": "annotation",
+   "parentItem": "PDF23456",
+   "annotationType": "note",
+   "annotationComment": "Check this against Smith.",
+   "annotationColor": "#ff6666",
+   "annotationPageLabel": "7",
+   "annotationSortIndex": "00006|000100|00200",
+   "annotationPosition": "{\"pageIndex\": 6, \"rects\": [[1, 2, 3, 4]]}",
+   "tags": []
+  }
+ },
+ {
+  "key": "ANN23451",
+  "version": 4,
+  "library": {
+   "type": "user",
+   "id": 0,
+   "name": "My Library"
+  },
+  "meta": {},
+  "data": {
+   "key": "ANN23451",
+   "itemType": "annotation",
+   "parentItem": "PDF23456",
+   "annotationType": "highlight",
+   "annotationComment": "Key definition",
+   "annotationColor": "#ffd400",
+   "annotationPageLabel": "5",
+   "annotationSortIndex": "00004|000120|00300",
+   "annotationPosition": "{\"pageIndex\": 4, \"rects\": [[1, 2, 3, 4]]}",
+   "tags": [
+    {
+     "tag": "definition"
+    },
+    {
+     "tag": "to read"
+    }
+   ],
+   "annotationText": "Cytokines   are\nsignalling proteins."
+  }
+ },
+ {
+  "key": "ANN23453",
+  "version": 4,
+  "library": {
+   "type": "user",
+   "id": 0,
+   "name": "My Library"
+  },
+  "meta": {},
+  "data": {
+   "key": "ANN23453",
+   "itemType": "annotation",
+   "parentItem": "PDF23456",
+   "annotationType": "image",
+   "annotationComment": "",
+   "annotationColor": "#5fb236",
+   "annotationPageLabel": "",
+   "annotationSortIndex": "00009|000000|00100",
+   "annotationPosition": "{\"pageIndex\": 9, \"rects\": [[1, 2, 3, 4]]}",
+   "tags": []
+  }
+ }
+]

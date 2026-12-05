@@ -1,0 +1,8 @@
+{
+  "name": "right-sidebar",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "Shift+Click any page link or block to open it side-by-side in the right sidebar as a stacked, editable card.",
+  "browser": "main.js",
+  "styles": ["right-sidebar.css"]
+}

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>notd</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='5' fill='%231d5fb8'/%3E%3Cpath d='M7 8h10M7 12h10M7 16h6' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="client/vendor/inter/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="client/style/tokens.css">
+<link rel="stylesheet" href="client/style/app.css">
+<link rel="stylesheet" href="client/style/outline.css">
+<script type="module" src="client/app.js"></script>
+</head>
+<body>
+<div class="app" id="app" hidden>
+  <aside class="left" aria-label="Sidebar">
+    <a class="brand" href="#/" title="Today's journal">notd</a>
+    <div class="left-panels" data-slot="app.left"></div>
+  </aside>
+  <header class="topbar">
+    <button class="icon" data-toggle="left" aria-label="Show the sidebar" title="Sidebar">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.5"/><path d="M7.75 4v12"/></svg>
+    </button>
+    <button class="icon nav-btn" data-nav="back" aria-label="Back" title="Back (Alt+Left)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12.5 5 7.5 10l5 5"/></svg>
+    </button>
+    <button class="icon nav-btn" data-nav="forward" aria-label="Forward" title="Forward (Alt+Right)">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m7.5 5 5 5-5 5"/></svg>
+    </button>
+    <div class="topbar-slot" data-slot="app.top"></div>
+    <div class="status" data-slot="app.status"></div>
+    <button class="icon" data-toggle="right" aria-label="Show the right sidebar" title="Right sidebar">
+      <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.75" y="3.75" width="14.5" height="12.5" rx="2.5"/><path d="M12.25 4v12"/></svg>
+    </button>
+  </header>
+  <main class="main">
+    <div data-slot="page.header"></div>
+    <div data-slot="page.before"></div>
+    <article class="page" id="page"></article>
+    <div data-slot="page.after"></div>
+  </main>
+  <aside class="right" data-slot="app.right" aria-label="Right sidebar"></aside>
+</div>
+<div class="gate" id="gate" hidden></div>
+<noscript>notd needs JavaScript.</noscript>
+</body>
+</html>

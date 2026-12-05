@@ -1,0 +1,28 @@
+/* Tasks, as in Logseq's Markdown version: the checkbox (client/style/outline.css), then TODO or DOING
+   small and bold in the link colour, at 70%; WAITING the same in the text colour. A finished or
+   cancelled task shows no word, and its first line is struck through at 70%; a cancelled one has no box. */
+.task-keyword {
+  border: 0;
+  padding: 2px 4px;
+  margin: 0 2px 0 0;
+  border-radius: 0;
+  background: none;
+  font: 650 85%/1 var(--font);
+  color: var(--accent);
+  opacity: 0.7;
+  cursor: pointer;
+}
+.task-keyword:hover, .task-keyword:focus-visible { color: var(--accent-strong); opacity: 1; }
+.task-waiting { color: var(--fg); }
+.task-done, .task-cancelled, .task-box:disabled { display: none; }
+.content:has(> p > .task-done, > p > .task-cancelled) > p:first-child, .query-text:has(> p > .task-done, > p > .task-cancelled) > p:first-child {
+  opacity: 0.7;
+  text-decoration: line-through;
+}
+
+/* To do, on today's journal: a calm soft box with generous breathing room. */
+.page-view.view-tasks-agenda { margin: 0 0 1.6rem var(--inset); padding: 0.7rem 1rem 0.8rem; background: var(--card-bg); border-radius: var(--radius-lg); }
+.page-view.view-tasks-agenda > .view-title, .page-view.view-tasks-agenda > section, .page-view.view-tasks-agenda > details { margin-left: 0; padding-left: 0; }
+.view-tasks-agenda section h4 { margin-top: 0.3rem; }
+.agenda .overdue { color: var(--danger); }
+.agenda .agenda-page { color: var(--fg-faint); }

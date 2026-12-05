@@ -1,0 +1,44 @@
+/* All Pages index (plugins/pages). */
+.allpages-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0 0 0.9rem var(--inset);
+}
+.allpages-filter {
+  flex: 1 1 14rem;
+  padding: 0.35rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 0.9rem;
+}
+.allpages-filter:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+.allpages-ctl {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--fg-soft);
+  cursor: pointer;
+}
+.allpages-sort {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.82rem;
+}
+.allpages-table { width: calc(100% - var(--inset)); margin-left: var(--inset); border-collapse: collapse; font-size: 0.9rem; }
+.allpages-table th { text-align: left; font-size: 0.75rem; font-weight: 600; color: var(--fg-faint); padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); }
+.allpages-table td { padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); }
+.allpages-table tr:hover td { background: var(--bg-soft); }
+.allpages-table a { color: var(--fg); text-decoration: none; font-weight: 500; }
+.allpages-table a:hover { color: var(--accent); text-decoration: underline; }
+.allpages-date { color: var(--fg-faint); font-size: 0.8rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.allpages-aliases { color: var(--fg-faint); font-size: 0.8rem; margin-left: 0.5rem; }
+.allpages-empty { margin-left: var(--inset); }

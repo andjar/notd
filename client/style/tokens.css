@@ -1,0 +1,129 @@
+/* Design tokens: every colour, size and font the interface uses. Light by default,
+   dark when the system asks for it, either one when data-theme says so.
+
+   The look follows Logseq's Markdown version (0.10, its default "logseq" colours): Inter
+   for all text, near-white greys with Logseq's blue for links, a light grey sidebar, pale
+   dots for bullets, and its pale blue square checkboxes. Dark is Logseq's dark teal.
+   Small labels are in sentence case, never in capitals. */
+
+@font-face {
+  font-family: "Inter";
+  src: url("../vendor/inter/inter-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Inter";
+  src: url("../vendor/inter/inter-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF,
+    U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root {
+  --font: "Inter", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans", sans-serif;
+  --font-title: var(--font);
+  --font-mono: "Fira Code", Monaco, Menlo, Consolas, ui-monospace, monospace;
+  --text-size: 16px;
+  --line: 1.5;                         /* Logseq: 16px on 24px rows */
+  --row: calc(var(--text-size) * var(--line));
+  --toggle-w: 1.2rem;                  /* fold toggle & indent step ... */
+  --bullet-w: 1.05rem;                 /* ... and bullet column */
+  --inset: calc(var(--toggle-w) + var(--bullet-w) + 0.15rem);   /* where note text starts: titles line up with it */
+  --indent: var(--toggle-w);           /* one outline level */
+  --bullet: 6px;
+  --gap: 0.5rem;
+  --radius: 4px;
+  --radius-lg: 8px;                    /* menus, boxes */
+  --left-w: 15.5rem;
+  --right-w: 22rem;
+  --page-w: 44rem;
+  --bar-h: 2.6rem;
+
+  --bg: #fcfcfc;                       /* Logseq's page */
+  --bg-soft: #f8f8f8;                  /* its sidebar */
+  --bg-hover: #ededed;
+  --card-bg: #f3f3f3;                  /* fields, quotes, multi-paragraph cards (Logseq's properties box) */
+  --fg: #171717;
+  --fg-soft: #5c5c5c;
+  --fg-faint: #6f6f6f;                 /* >= 4.5:1 on both --bg and --bg-soft */
+  --bullet-c: #c7c7c7;
+  --bullet-ring: rgb(0 0 0 / 0.071);   /* round a folded bullet, and under the pointer */
+  --guide: rgb(0 0 0 / 0.071);         /* the line down a block's children */
+  --border: #e8e8e8;
+  --accent: #1b6898;                   /* Logseq's link blue */
+  --accent-strong: #1a537c;            /* links under the pointer */
+  --accent-soft: #e4f2ff;
+  --checkbox: #9dbbd8;                 /* Logseq's task checkbox, ticked or not */
+  --code-bg: #e2e2e2;
+  --code-fg: #6f6f6f;
+  --danger: #b4233c;
+  --warn-bg: #f9edd2;
+  --warn-fg: #754a00;
+  --mark: #fef3ac;
+  --star: #c98a00;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.06), 0 10px 28px rgb(0 0 0 / 0.1);
+  --scrim: rgb(0 0 0 / 0.18);
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #002b36;                     /* Logseq's dark teal */
+    --bg-soft: #023643;
+    --bg-hover: #08404f;
+    --card-bg: #06323e;
+    --fg: #a4b5b6;
+    --fg-soft: #93a1a1;
+    --fg-faint: #86a0a2;
+    --bullet-c: #608e91;
+    --bullet-ring: #0f4958;
+    --guide: #0b4a5a;
+    --border: #0e5263;
+    --accent: #8abbbb;
+    --accent-strong: #d0e8e8;
+    --accent-soft: #094b5a;
+    --checkbox: #6093a0;
+    --code-bg: #01222a;
+    --code-fg: #a4b5b6;
+    --danger: #ff8a9c;
+    --warn-bg: #3d3014;
+    --warn-fg: #f0c674;
+    --mark: #5c4f12;
+    --star: #f0b429;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 30px rgb(0 0 0 / 0.5);
+    --scrim: rgb(0 0 0 / 0.4);
+    color-scheme: dark;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #002b36;                     /* Logseq's dark teal */
+  --bg-soft: #023643;
+  --bg-hover: #08404f;
+  --card-bg: #06323e;
+  --fg: #a4b5b6;
+  --fg-soft: #93a1a1;
+  --fg-faint: #86a0a2;
+  --bullet-c: #608e91;
+  --bullet-ring: #0f4958;
+  --guide: #0b4a5a;
+  --border: #0e5263;
+  --accent: #8abbbb;
+  --accent-strong: #d0e8e8;
+  --accent-soft: #094b5a;
+  --checkbox: #6093a0;
+  --code-bg: #01222a;
+  --code-fg: #a4b5b6;
+  --danger: #ff8a9c;
+  --warn-bg: #3d3014;
+  --warn-fg: #f0c674;
+  --mark: #5c4f12;
+  --star: #f0b429;
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 10px 30px rgb(0 0 0 / 0.5);
+  --scrim: rgb(0 0 0 / 0.4);
+  color-scheme: dark;
+}
