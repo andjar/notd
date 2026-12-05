@@ -117,22 +117,24 @@ export function activate(notd) {
     empty: 'Nothing waiting.',
   });
   let seq = 0;
+  let open = (() => { try { return JSON.parse(localStorage.getItem('notd.tasksOpen')) ?? true; } catch { return true; } })();
+  const keepOpen = (e) => { open = e.target.open; try { localStorage.setItem('notd.tasksOpen', JSON.stringify(open)); } catch { /* not kept */ } };
   notd.panels.register({
-    id: 'views', slot: 'app.left', order: 9,
+    id: 'views', slot: 'app.left', order: 9,   // under the calendar, a section with a heading like Favourites and Recent
     async render(el, ctx) {
       const token = ++seq;
       const cur = (ctx.route?.title ?? '').toLowerCase();
       const count = (q) => cached(`tasks:${q}`, () => notd.api.query(`${q} limit:200`)).then((r) => r.nodes.length).catch(() => null);   // once until the notebook changes
-      const draw = (todoN, waitN) => render(html`<ul class="links">
+      const draw = (todoN, waitN) => render(html`<details ?open=${open} @toggle=${keepOpen}><summary><h2>Tasks</h2></summary><ul class="links">
         <li><a href="#/page/notd%2Ftasks%2Ftodo" aria-current=${cur === 'notd/tasks/todo' ? 'page' : 'false'}
             @click=${(e) => { if (!e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); openTaskView('notd/tasks/todo'); } }}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="2.5"/><path d="m7 10 2.2 2.2L13.5 7.5"/></svg>
-          <span class="link-label">TODO</span>${todoN ? html`<span class="link-count">${todoN}</span>` : ''}</a></li>
+          <span class="link-label">To do</span>${todoN ? html`<span class="link-count">${todoN}</span>` : ''}</a></li>
         <li><a href="#/page/notd%2Ftasks%2Fwaiting" aria-current=${cur === 'notd/tasks/waiting' ? 'page' : 'false'}
             @click=${(e) => { if (!e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); openTaskView('notd/tasks/waiting'); } }}>
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5"/><path d="M10 6.5V10l2.5 1.5"/></svg>
-          <span class="link-label">WAITING</span>${waitN ? html`<span class="link-count">${waitN}</span>` : ''}</a></li>
-      </ul>`, el);
+          <span class="link-label">Waiting</span>${waitN ? html`<span class="link-count">${waitN}</span>` : ''}</a></li>
+      </ul></details>`, el);
       draw(null, null);
       const [todoN, waitN] = await Promise.all([count('task:open -task:waiting'), count('task:waiting')]);
       if (token === seq) draw(todoN, waitN);

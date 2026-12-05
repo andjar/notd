@@ -71,7 +71,7 @@ export function activate(notd) {
   }
 
   notd.panels.register({
-    id: 'month', slot: 'app.left', order: 9.5,   // under the links to Journals, All pages and the task lists
+    id: 'month', slot: 'app.left', order: 7,     // between Journals/All pages and the task lists
     render(el, ctx) {
       host = el;
       const t = ctx.route?.title ?? '';

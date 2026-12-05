@@ -122,7 +122,14 @@ The owner asked about sharp or rounded corners, a Today button, a less crowded s
 
 **Today button: yes.** The calendar is often browsed months away, and coming back took a click on Journals and a scroll. **Today** sits between the arrows. It opens today's page in its month, and is greyed out when that is already on screen. notd 3 had one.
 
-**The sidebar in sections, kept apart by space rather than lines.** The logo is centred in a band of its own, with a hairline below it, and opens the journal. Below it: one group of links to whole views (Journals, All pages, TODO, WAITING; the task links used to sit under the calendar), the calendar as a card (page-coloured, bordered, 8 px), the lists of pages (Favourites, Recent), and New page and Plugins at the foot. Sections are 1.1 rem apart. The calendar's own "Calendar" heading went: the card says what it is, and the month heading now has room for Today.
+**The sidebar in sections, kept apart by space rather than lines.** From the top:
+- the logo, centred, with space below it; it opens the journal;
+- Journals and All pages;
+- the calendar on a soft grey tint, with no border, so it sits in the sidebar rather than on top of it;
+- sections with a small heading each, all foldable: Tasks ("To do" and "Waiting", now in sentence case), Favourites, Recent;
+- New page and Plugins at the foot.
+
+Every icon, heading and the month's name start on one edge (they were up to 5 px apart). The calendar's own "Calendar" heading went, which made room for Today. Two other arrangements were tried and set aside: the calendar first under the logo looked top-heavy, and the task links without a heading floated between the calendar and the lists. The owner chose this one from three shown side by side.
 
 **Calendar: a plugin, `journal-calendar`.** It is one view onto journal days among others, and it needs nothing the plugin API lacks (a panel, `api.journalDays`, the core's cache and route helpers). As a plugin it can be switched off, or copied under another name and changed, without touching the core. It also took about 70 lines out of the core's JavaScript budget, which had 2 lines left. (`calendar` is the .ics plugin, hence the name.)
 

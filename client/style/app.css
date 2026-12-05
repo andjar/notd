@@ -38,14 +38,13 @@ a:hover { color: var(--accent-strong); }
 .left { grid-area: left; display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--border); }
 .right { grid-area: right; overflow: auto; border-left: 1px solid var(--border); }
 .left-panels { flex: 1; overflow: auto; display: flex; flex-direction: column; padding: 0 0.7rem 0.75rem; }
-/* The logo, centred in a band of its own at the top of the sidebar; it opens the journal. */
+/* The logo, centred at the top of the sidebar, with space rather than a line below it; it opens the journal. */
 .brand {
   display: block;
   flex: none;
-  height: 3.75rem;
-  margin: 0 0.85rem 0.35rem;
-  border-bottom: 1px solid var(--border);
-  font: 600 1.05rem/3.75rem var(--font-title);
+  height: 3.6rem;
+  margin: 0 0.85rem 0.15rem;
+  font: 600 1.05rem/3.6rem var(--font-title);
   color: transparent;                  /* the word stays for screen readers; the logo is what shows */
   overflow: hidden;
   background: var(--logo) no-repeat center / auto 1.85rem;
@@ -94,9 +93,9 @@ a:hover { color: var(--accent-strong); }
 /* Panels in the sidebars: grouped by space, not lines; headings are small and in sentence case. */
 .panel { padding: 0.5rem; }
 .left-panels > .panel, .right > .panel { padding: 0.15rem 0.15rem; }
-/* The sidebar in sections: the links to whole views (Journals, All pages, task lists) as one group,
-   the calendar as a card, then the lists of pages, then New page and Plugins at the foot. Space,
-   not lines, keeps them apart. */
+/* The sidebar in sections, kept apart by space, not lines: Journals and All pages, the calendar on
+   a soft tint, then sections with a heading each (Tasks, Favourites, Recent), then New page and
+   Plugins at the foot. Every icon, heading and the month's name start on one edge. */
 .left-panels > .panel + .panel, .right > .panel + .panel { margin-top: 1.1rem; }
 .left-panels > .panel:is([data-panel="nav"], [data-panel="pages:nav"], [data-panel="tasks:views"]) { padding: 0 0.15rem; }
 .left-panels > .panel:is([data-panel="nav"], [data-panel="pages:nav"], [data-panel="tasks:views"]) + .panel:is([data-panel="pages:nav"], [data-panel="tasks:views"]) { margin-top: 1px; }
