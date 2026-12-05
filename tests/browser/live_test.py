@@ -65,13 +65,14 @@ def the_block_being_edited_keeps_focus_and_its_typing():
             assert texts(page)[0] == 'ONE'
             page.keyboard.press('Escape')
             page.wait_for_selector('[data-panel=status] span:text("Saved")')
-            assert [x['text'] for x in s.api('GET', 'page?title=Live')['blocks']][1] == 'two and more!'
+            page.wait_for_selector('[data-panel=status] [role=alert]:has-text("saved as a conflict copy")')   # both versions are kept (decision 1)
+            assert [x['text'] for x in s.api('GET', 'page?title=Live')['blocks']][1:3] == ['two (theirs)', 'Conflict copy: two and more!']
             # A block that is open but untouched takes the new text, caret kept.
             page.click('.content:text-is("three")')
             s.ops({'op': 'edit', 'id': B(3), 'text': 'three, from the phone'})
             poll(page)
             assert page.locator('.content[contenteditable]').text_content() == 'three, from the phone'
-            assert errors == [], errors
+            assert [e for e in errors if '409 (Conflict)' not in e] == [], errors      # the browser logs the refused edit
     finally:
         s.stop()
 

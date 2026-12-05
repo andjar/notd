@@ -38,7 +38,6 @@ export const outbox = new Outbox({
   },
   onAuthExpired: () => document.dispatchEvent(new CustomEvent('notd:auth-expired')),
   onRejected: async (e, sent) => {
-    console.error('The server refused changes:', e.message);
     const conflict = e?.code === 'conflict' && sent?.length === 1 && sent[0]?.op === 'edit';
     if (conflict) {
       const op = sent[0];
@@ -51,6 +50,7 @@ export const outbox = new Outbox({
         return;
       }
     }
+    console.error('The server refused changes:', e.message);   // not for a conflict kept as a copy above
     notice(`Changes could not be saved: ${e.message}`, { error: true });
     for (const s of live) s.reload();
   },
