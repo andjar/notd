@@ -12,6 +12,8 @@ return [
     // The password other devices log in with, as a hash. Set it with: php tools/password.php
     // 'password_hash' => '$2y$10$...',
 
+    // The capture plugin: the page captures go to when you pick "Inbox". See docs/content/docs/plugins/capture.md.
+    // 'capture_page' => 'Inbox',
     // The zotero plugin: where Zotero's local API is (on this computer only), and which library to read
     // ('users/0' is your own; a group is 'groups/<number>'). See docs/content/docs/plugins/zotero.md.
     // 'zotero_url' => 'http://127.0.0.1:23119',

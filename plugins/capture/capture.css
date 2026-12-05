@@ -1,0 +1,64 @@
+/* The capture box: a small form over the page (or filling the bookmarklet's small window). */
+.capture-dialog {
+  width: min(32rem, calc(100vw - 1.5rem));
+  max-height: calc(100vh - 1.5rem);
+  padding: 1.1rem 1.25rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg);
+  color: var(--fg);
+  box-shadow: var(--shadow);
+}
+.capture-dialog::backdrop { background: var(--scrim); }
+.capture-dialog h2 { margin: 0 0 0.8rem; font: 600 1.35rem/1.2 var(--font-title); }
+.capture-dialog p { margin: 0 0 0.7rem; }
+.capture-field { display: grid; gap: 0.25rem; margin-bottom: 0.7rem; font-size: 0.85rem; color: var(--fg-soft); }
+.capture-field input, .capture-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.95rem;
+  resize: vertical;
+}
+.capture-field textarea[name="text"] { background: var(--card-bg); font-size: 0.9rem; }
+.capture-field input:focus, .capture-field textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
+.capture-url { margin: -0.4rem 0 0.7rem !important; font-size: 0.8rem; color: var(--fg-faint); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.capture-to { display: inline-flex; padding: 0.15rem; margin-bottom: 0.8rem; background: var(--bg-soft); border-radius: var(--radius); }
+.capture-to label { padding: 0.25rem 0.85rem; border-radius: var(--radius); font-size: 0.9rem; color: var(--fg-soft); cursor: pointer; }
+.capture-to label.on { background: var(--bg); color: var(--fg); box-shadow: 0 1px 2px rgb(15 23 42 / 0.12); }
+.capture-to label:focus-within { outline: 2px solid var(--accent); }
+.capture-to input { position: absolute; opacity: 0; pointer-events: none; }
+.capture-buttons { display: flex; align-items: center; justify-content: flex-end; gap: 0.5rem; }
+.capture-hint { margin-right: auto; font-size: 0.78rem; color: var(--fg-faint); }
+.capture-dialog button {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.capture-dialog button:hover { background: var(--bg-soft); }
+.capture-dialog button.primary { border-color: var(--accent); background: var(--accent); color: var(--bg); font-weight: 600; }
+.capture-dialog button.primary:disabled { opacity: 0.6; cursor: default; }
+.capture-error { color: var(--danger); font-size: 0.9rem; }
+.capture-drag { text-align: center; padding: 0.6rem 0; }
+.capture-bookmarklet {
+  display: inline-block;
+  padding: 0.45rem 1rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--bg);
+  font-weight: 600;
+  text-decoration: none;
+  cursor: grab;
+}
+.capture-code { display: block; padding: 0.45rem 0.6rem; background: var(--bg-soft); border-radius: var(--radius); font: 0.78rem/1.45 var(--font-mono); word-break: break-all; }
+.capture-help p { font-size: 0.92rem; }
