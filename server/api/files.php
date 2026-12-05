@@ -10,7 +10,7 @@ return [
         $f = $r->files['file'] ?? null;
         if (!is_array($f) || !is_string($f['tmp_name'] ?? null)) {
             $len = (int) ($_SERVER['CONTENT_LENGTH'] ?? 0);
-            if ($len > 0 && $r->files === [] && $r->form === []) {
+            if ($r->files === [] && $r->form === [] && $len > ((int) ini_get('post_max_size') ?: PHP_INT_MAX) * (['K' => 1024, 'M' => 1048576, 'G' => 1073741824][strtoupper(substr(trim((string) ini_get('post_max_size')), -1))] ?? 1)) {   // PHP dropped a body over post_max_size
                 throw new HttpError(413, 'too_large', 'The upload exceeds the server post_max_size limit.');
             }
             throw new HttpError(400, 'bad_request', 'Send the file as multipart form data in the field "file".');
