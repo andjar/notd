@@ -45,11 +45,12 @@ a:hover { color: var(--accent-strong); }
   height: var(--bar-h);
   padding: 0 1.1rem;
   font: 600 1.05rem/1 var(--font-title);
-  letter-spacing: -0.015em;
-  color: var(--fg);
+  color: transparent;                  /* the word stays for screen readers; the logo is what shows */
+  background: var(--logo) no-repeat left 1rem center / auto 1.6rem;
   text-decoration: none;
+  user-select: none;
 }
-.brand:hover { color: var(--accent); }
+.brand:hover { opacity: 0.8; }
 
 .topbar {
   grid-area: top;
@@ -174,8 +175,9 @@ a:hover { color: var(--accent-strong); }
   text-decoration: none;
 }
 .calendar a:hover { background: var(--bg-hover); }
+/* Today in the accent; the day on screen on a pale disc (as notd 3 did), so the sidebar never outshouts the page. */
 .calendar a.today { color: var(--accent); font-weight: 700; }
-.calendar a.selected { background: var(--accent); color: var(--bg); font-weight: 600; }
+.calendar a.selected { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .calendar a.dot::after {
   content: "";
   position: absolute;
@@ -280,7 +282,8 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 0
 
 /* The page title, with a star for the favourites. Titles sit in line with the note text. */
 [data-slot="page.header"] > .panel { padding: 0; }
-.page-title { display: flex; align-items: baseline; gap: 0.35rem; padding-left: var(--inset); margin-bottom: 1.1rem; }
+/* A hairline under the title, from the note text's edge (notd 3): the page's header ends here. */
+.page-title { display: flex; align-items: baseline; gap: 0.35rem; margin: 0 0 1.25rem var(--inset); padding-bottom: 0.4rem; border-bottom: 1px solid var(--border); }
 .page-title h1 {
   margin: 0;
   font: 500 var(--title-size)/1.25 var(--font-title);
@@ -290,7 +293,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; padding: 0 0
 }
 .day-sub { font: 400 0.85rem/1 var(--font); color: var(--fg-faint); margin-left: 0.45rem; letter-spacing: 0; }
 .page-title h1[contenteditable] { outline: 2px solid var(--accent-soft); outline-offset: 3px; }
-.page-title + .error { color: var(--danger); margin: -0.5rem 0 0.75rem var(--inset); font-size: 0.9rem; }
+.page-title + .error { color: var(--danger); margin: -0.75rem 0 0.75rem var(--inset); font-size: 0.9rem; }
 .star { color: var(--fg-faint); opacity: 0; align-self: center; transition: opacity 0.12s; }
 .page-title:hover .star, .star:focus-visible { opacity: 0.7; }
 .star:hover { opacity: 1; }
