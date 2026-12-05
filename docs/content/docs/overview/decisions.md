@@ -100,3 +100,37 @@ Before shipping notd 4, four structural boundaries were tightened:
 The owner came from Logseq and wanted notd to look like its Markdown (file-graph) version, 0.10, and above all its task checkboxes; the newer database version, with round status icons, was tried and found less nice. The values were read from the compiled stylesheet of the installed Logseq 0.10.15 with its default "logseq" colours, not guessed from screenshots.
 
 So all text is Inter (vendored, OFL, as Logseq ships it) at 16 px on 24 px rows, and titles are 36 px at weight 500. Light is near white (`#fcfcfc`, sidebar `#f8f8f8`, text `#171717`) with Logseq's link blue `#1b6898`; dark is Logseq's dark teal (`#002b36`). Bullets are 6 px pale dots that sit in a 16 px disc when folded or pointed at; the line down a block's children is barely there. A task's checkbox is a 16 px square in pale blue `#9dbbd8`, filled whether ticked or not, with a white tick when ticked, growing a little under the pointer. TODO and DOING follow it small and bold in the link colour at 70 %; WAITING the same in the text colour. A done or cancelled task shows no word, its first line is struck through at 70 %, and a cancelled one shows no box. Fields sit in Logseq's grey properties box, key bold and value plain, and inline code is grey on grey. Decision 15's rules still hold: sentence case for small labels, everything lined up with the note text, and 4.5:1 contrast for every text colour.
+
+## 20. What notd 3's look did better is kept (2026-12-05)
+
+After decision 19 the owner asked for notd 3's design and the Logseq look to be compared from a designer's and a UI specialist's point of view, and for the best of notd 3 to be brought over. The Logseq look stays the base: its checkbox, colours, Inter and 16 px on 24 px rows. These points of notd 3 were judged better and are kept:
+
+- **notd's own logo** at the top of the sidebar (the swirl between n and td), with a dark variant whose letters take the dark text colour. It gives the app an identity that a plain word does not. The word stays in the page for screen readers.
+- **A hairline under the page title**, starting at the note text's edge, as notd 3 had. It ends the page's header and gives the title a base to sit on.
+- **A hairline under h1 and h2 headings**, so a long page reads as sections and can be scanned. Because the rule now marks the section, the headings are a step smaller than Logseq's (1.75, 1.375 and 1.15 rem instead of 2, 1.5 and 1.2) and the emoji in them less loud. The space above them grew a little.
+- **Fields as wide as their content.** notd 3 showed fields as small chips, while Logseq draws a full-width grey slab even under a one-field note, which breaks the outline's rhythm. The box stays Logseq's, but it is only as wide as the fields.
+- **The calendar never outshouts the page.** The day on screen is a pale disc with the number in the accent, as in notd 3, not a solid dark disc that was the heaviest thing on the screen. Today keeps its bold accent number.
+- **Quieter inline code.** notd 3 set code as plain monospace. Logseq's grey-on-grey chips are noisy in running text and only 3.9:1. Code now sits on a lighter tint in darker grey, at 7.8:1.
+
+Not taken: notd 3's outlined 20 px checkbox and full-size keywords (the owner prefers Logseq's), its right-hand sidebar (linked references sit under the page), its loose and uneven spacing between task rows, its 1.7 line height (1.5 suits short outline lines), and its "Today" button (Journals already goes to today).
+
+## 21. Corners, the sidebar, and the calendar as a plugin (2026-12-05)
+
+The owner asked about sharp or rounded corners, a Today button, a less crowded sidebar, a centred logo that opens the journal, and whether the calendar and search should have been plugins.
+
+**Corners: a small, fixed scale.** Two radii and a circle, used by rule. That consistency matters more than the choice between sharp and round. Fully sharp would read severe next to Inter's round letters. Large radii read soft and app-like, and they waste space in a dense outline. So: 4 px (`--radius`) for small things (buttons, chips, code, fields, rows under the pointer, inputs); 8 px (`--radius-lg`) for containers (the calendar card, the agenda, menus, dialogs); circles only for points (bullets, calendar days, dots). Logseq's square checkbox is the one deliberate exception, its signature at 16 px. The 22 corners that were hard-coded (2–8 px, and a few 999 px pills) now use the two tokens.
+
+**Today button: yes.** The calendar is often browsed months away, and coming back took a click on Journals and a scroll. **Today** sits between the arrows. It opens today's page in its month, and is greyed out when that is already on screen. notd 3 had one.
+
+**The sidebar in sections, kept apart by space rather than lines.** From the top:
+- the logo, centred, with space below it; it opens the journal;
+- Journals and All pages;
+- the calendar on a soft grey tint, with no border, so it sits in the sidebar rather than on top of it;
+- sections with a small heading each, all foldable: Tasks ("To do" and "Waiting", now in sentence case), Favourites, Recent;
+- New page and Plugins at the foot.
+
+Every icon, heading and the month's name start on one edge (they were up to 5 px apart). The calendar's own "Calendar" heading went, which made room for Today. Two other arrangements were tried and set aside: the calendar first under the logo looked top-heavy, and the task links without a heading floated between the calendar and the lists. The owner chose this one from three shown side by side.
+
+**Calendar: a plugin, `journal-calendar`.** It is one view onto journal days among others, and it needs nothing the plugin API lacks (a panel, `api.journalDays`, the core's cache and route helpers). As a plugin it can be switched off, or copied under another name and changed, without touching the core. It also took about 70 lines out of the core's JavaScript budget, which had 2 lines left. (`calendar` is the .ics plugin, hence the name.)
+
+**Search: the engine stays in the core, the bar can be replaced.** Finding and opening pages is how notd is used at all. Ctrl+K, New page, links and page creation all go through the switcher, and the full-text index belongs to the server's core job of "links, backlinks, fields, search". A notd without it would not work, so it is not optional. What a user may want to change is how search looks and where it sits. For that, plugins gained `panels.remove(id)`, which takes away any panel, the core's included. A plugin can remove `search` and put its own bar in its place, running `palette.open`. The same goes for favourites, recent pages and the rest.

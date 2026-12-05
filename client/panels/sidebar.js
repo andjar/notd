@@ -1,12 +1,12 @@
-// The core sidebar panels: favourites, recent pages, the calendar, and the save
-// status. Favourites live in the notebook, as links on the page
+// The core sidebar panels: favourites, recent pages and the save status (the
+// month calendar is the journal-calendar plugin). Favourites live in the notebook, as links on the page
 // "notd/favourites", so every device sees the same; recent pages are per device.
 
 import { html, render, nothing } from '../lib/html.js';
 import { api } from '../lib/api.js';
 import { cached, forgetCached } from '../lib/cache.js';
 import { newId } from '../lib/keys.js';
-import { pageLink, today, dayLabel, dayWeekday, isJournal } from '../lib/route.js';
+import { pageLink, dayLabel, dayWeekday, isJournal } from '../lib/route.js';
 import { rewriteLinks } from '../lib/links.js';
 import { notice } from '../lib/notice.js';
 
@@ -109,75 +109,6 @@ export function recentPanel() {
         <summary><h2>Recent</h2></summary>
         ${pageList(recent, title)}
       </details>`, el);
-    },
-  };
-}
-
-export function calendarPanel() {
-  let shown = null; // first day of the month on display
-  let dots = new Set();
-  let host = null;
-  let selected = '';
-  let routeTitle = null;
-  let open = store.get('notd.calOpen', true);
-  const monthOf = (d) => today(d).slice(0, 7);
-
-  async function load() {
-    const month = monthOf(shown);
-    let days = [];
-    try { days = await cached(`journal-days:${month}`, () => api.journalDays(month)); } catch { /* no dots, then */ }
-    if (month !== monthOf(shown)) return;   // moved to another month meanwhile
-    dots = new Set(days);
-    draw();
-  }
-
-  function move(delta) {
-    shown = new Date(shown.getFullYear(), shown.getMonth() + delta, 1);
-    dots = new Set();
-    draw();
-    load();
-  }
-
-  function draw() {
-    const first = (shown.getDay() + 6) % 7; // Monday first
-    const days = new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate();
-    const cells = [...Array(first).fill(null), ...Array.from({ length: days }, (_, i) => today(new Date(shown.getFullYear(), shown.getMonth(), i + 1)))];
-    const now = today();
-    const monthLabel = shown.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
-    const weekdays = Array.from({ length: 7 }, (_, i) => new Date(2026, 10, 30 + i).toLocaleDateString(undefined, { weekday: 'narrow' }));
-    render(html`<details ?open=${open} @toggle=${(e) => { open = e.target.open; store.set('notd.calOpen', open); if (open) load(); }}>
-      <summary><h2>Calendar</h2></summary>
-      <div class="calendar-head">
-        <span>${monthLabel}</span>
-        <div>
-          <button class="icon" @click=${() => move(-1)} aria-label="Previous month" title="Previous month">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 5-5 5 5 5"/></svg></button>
-          <button class="icon" @click=${() => move(1)} aria-label="Next month" title="Next month">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></button>
-        </div>
-      </div>
-      <div class="calendar" role="group" aria-label=${monthLabel}>
-        ${weekdays.map((d) => html`<span class="dow" aria-hidden="true">${d}</span>`)}
-        ${cells.map((d) => d === null ? html`<span aria-hidden="true"></span>` : html`<a href=${pageLink(d)} data-day=${d}
-            aria-label=${new Date(d + 'T12:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-            aria-current=${d === selected ? 'date' : 'false'}
-            class=${[d === now ? 'today' : '', d === selected ? 'selected' : '', dots.has(d) ? 'dot' : ''].join(' ')}>${Number(d.slice(8))}</a>`)}
-      </div>
-    </details>`, host);
-  }
-
-  return {
-    id: 'calendar', slot: 'app.left', order: 7,
-    render(el, ctx) {
-      host = el;
-      const t = ctx.route?.title ?? '';
-      if (t !== routeTitle) {                 // a new page: show its month; otherwise keep the month browsed to
-        routeTitle = t;
-        selected = /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : '';
-        const base = selected ? new Date(selected + 'T00:00') : new Date();
-        shown = new Date(base.getFullYear(), base.getMonth(), 1);
-      }
-      load();
     },
   };
 }

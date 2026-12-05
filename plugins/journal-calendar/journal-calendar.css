@@ -1,0 +1,53 @@
+/* The month calendar: a soft tinted panel of its own in the sidebar, sunk into it rather than
+   lifted off it (no border), so it reads as one thing among the lists without shouting. Days
+   are circles (points in time); the panel has the large radius. */
+.month-card {
+  padding: 0.4rem 0.45rem;           /* the month's name on the same edge as the sidebar's icons and headings */
+  background: var(--card-bg);
+  border-radius: var(--radius-lg);
+}
+.calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 0.25rem; padding: 0 0 0.2rem; font-size: 0.8rem; font-weight: 600; color: var(--fg); }
+.calendar-head > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.calendar-nav { display: flex; align-items: center; }
+.calendar-head .icon { width: 1.45rem; height: 1.45rem; }
+.calendar-head svg { width: 1rem; height: 1rem; }
+.calendar-today {
+  padding: 0.1rem 0.3rem;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  color: var(--accent);
+  font: 600 0.75rem/1.4 var(--font);
+  cursor: pointer;
+}
+.calendar-today:hover:not(:disabled) { background: var(--bg-hover); }
+.calendar-today:disabled { visibility: hidden; }   /* there only when it would take you somewhere; its place is kept */
+.calendar { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 1px; text-align: center; font-size: 0.8rem; font-variant-numeric: tabular-nums; }
+.calendar .dow { color: var(--fg-faint); font-size: 0.7rem; line-height: 1.6rem; }
+.calendar a {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 1.8rem;
+  height: 1.8rem;
+  margin: auto;
+  border-radius: 50%;
+  color: var(--fg);
+  text-decoration: none;
+}
+.calendar a:hover { background: var(--bg-hover); }
+/* Today in the accent; the day on screen on a pale disc (as notd 3 did), so the sidebar never outshouts the page. */
+.calendar a.today { color: var(--accent); font-weight: 700; }
+.calendar a.selected { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.calendar a.dot::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 3px;
+  width: 3px;
+  height: 3px;
+  margin-left: -1.5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.7;
+}

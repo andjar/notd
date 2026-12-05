@@ -58,8 +58,9 @@
   --accent-strong: #1a537c;            /* links under the pointer */
   --accent-soft: #e4f2ff;
   --checkbox: #9dbbd8;                 /* Logseq's task checkbox, ticked or not */
-  --code-bg: #e2e2e2;
-  --code-fg: #6f6f6f;
+  --code-bg: #f0f0f0;                  /* lighter than Logseq's #e2e2e2, so code in a sentence does not shout */
+  --code-fg: #4a4a4a;
+  --logo: url("../img/logo.png");      /* notd's own mark, from notd 3 */
   --danger: #b4233c;
   --warn-bg: #f9edd2;
   --warn-fg: #754a00;
@@ -89,6 +90,7 @@
     --checkbox: #6093a0;
     --code-bg: #01222a;
     --code-fg: #a4b5b6;
+    --logo: url("../img/logo-dark.png");
     --danger: #ff8a9c;
     --warn-bg: #3d3014;
     --warn-fg: #f0c674;
@@ -118,6 +120,7 @@
   --checkbox: #6093a0;
   --code-bg: #01222a;
   --code-fg: #a4b5b6;
+  --logo: url("../img/logo-dark.png");
   --danger: #ff8a9c;
   --warn-bg: #3d3014;
   --warn-fg: #f0c674;

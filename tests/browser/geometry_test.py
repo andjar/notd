@@ -1,6 +1,7 @@
 """The outline's geometry: bullets on the middle of the first line for any text
 (headings included), toggles level with bullets, guide lines under the parent's
 bullet, one indent per level, at four screen widths; and a big page opens fast."""
+import time
 from support import Server, browser, open_page, test, run
 
 P = '01900000-0000-7000-8000-0000000000a1'
@@ -125,7 +126,11 @@ def a_missing_page_can_be_created():
             page.wait_for_selector('.block:not(.ghost) .content')
             page.keyboard.press('Escape')
             page.wait_for_selector('[data-panel=status] span:text("Saved")')
-            data = s.api('GET', 'page?title=Nowhere%20yet')
+            for _ in range(50):                 # the last keys may still wait in the outbox (400 ms): ask until they arrive
+                data = s.api('GET', 'page?title=Nowhere%20yet')
+                if [x['text'] for x in data['blocks']] == ['first note']:
+                    break
+                time.sleep(0.1)
             assert data['page']['title'] == 'Nowhere yet'
             assert [x['text'] for x in data['blocks']] == ['first note'], data['blocks']
             assert [e for e in errors if '404' not in e] == [], errors

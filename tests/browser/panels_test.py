@@ -1,4 +1,4 @@
-"""Core panels: search, favourites, recent pages, the calendar, the save status."""
+"""Core panels: search, favourites, recent pages, the save status; and the month calendar (the journal-calendar plugin)."""
 from support import Server, browser, open_page, test, run
 
 P = '01900000-0000-7000-8000-0000000000a1'
@@ -102,6 +102,17 @@ def recent_pages_and_the_calendar():
             recent = page.eval_on_selector_all('[data-panel=recent] a', 'els => els.map((a) => [a.title, a.textContent])')
             assert [t for t, _ in recent[:3]] == ['Kitchen renovation', '2026-11-10', '2026-11-03'], recent
             assert recent[1][1] == '2026-11-10', recent                                 # a day is shown as it is written (0aca0c7)
+            page.click('.calendar-today')                                               # Today: today's journal, in its month
+            today = page.evaluate("(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })()")
+            page.wait_for_function(f"document.title === '{today} · notd'")
+            page.wait_for_selector(f'.calendar a.selected[data-day="{today}"]')
+            assert page.is_disabled('.calendar-today')                                 # nothing to go back to now
+            page.evaluate("notd.forPlugin('mine').panels.remove('search')")           # a plugin can take a core panel away ...
+            page.wait_for_selector('.search-trigger', state='detached')
+            page.evaluate("""notd.forPlugin('mine').panels.register({ id: 'search', slot: 'app.top',
+                render: (el) => { el.innerHTML = '<button class="my-search">Find</button>'; el.firstChild.onclick = () => notd.forPlugin('mine').commands.run('palette.open'); } })""")
+            page.click('.my-search')                                                   # ... and put its own in its place
+            page.wait_for_selector('.palette input:focus, [role=dialog] input:focus')
             assert page.get_attribute('[data-panel=recent] a >> nth=0', 'aria-current') == 'page'
             assert page.inner_text('[data-panel=status]') == 'Saved'
             assert errors == [], errors

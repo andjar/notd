@@ -6,7 +6,7 @@
   padding: 0.35rem 0.5rem 0.2rem;
 }
 .rs-head h2 { margin: 0; padding: 0; font-size: 0.72rem; font-weight: 600; color: var(--fg-faint); letter-spacing: 0.02em; }
-.rs-clear { border: 0; background: none; color: var(--fg-faint); font-size: 0.75rem; cursor: pointer; padding: 0.1rem 0.35rem; border-radius: 4px; }
+.rs-clear { border: 0; background: none; color: var(--fg-faint); font-size: 0.75rem; cursor: pointer; padding: 0.1rem 0.35rem; border-radius: var(--radius); }
 .rs-clear:hover { background: var(--bg-hover); color: var(--fg); }
 
 .rs-card {
@@ -46,7 +46,7 @@
   height: 1.5rem;
   border: 0;
   padding: 0;
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: none;
   color: var(--fg-faint);
   cursor: pointer;

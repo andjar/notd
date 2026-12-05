@@ -1,0 +1,8 @@
+{
+  "name": "journal-calendar",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "A month calendar in the sidebar: a click opens that day's journal, a dot marks days with notes, and Today goes back to today.",
+  "browser": "main.js",
+  "styles": ["journal-calendar.css"]
+}
