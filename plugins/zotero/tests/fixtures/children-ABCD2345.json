@@ -1,0 +1,64 @@
+[
+ {
+  "key": "NOTE2345",
+  "version": 3,
+  "library": {
+   "type": "user",
+   "id": 0,
+   "name": "My Library"
+  },
+  "meta": {},
+  "data": {
+   "key": "NOTE2345",
+   "itemType": "note",
+   "parentItem": "ABCD2345",
+   "note": "<div data-schema-version=\"9\"><h1>My reading notes</h1><p>This is <strong>important</strong> and <em>new</em>, see <a href=\"https://doi.org/10.1/x\">the paper</a>.</p><ul><li>first point</li><li>second {key:: value}</li></ul><blockquote><p>A quoted line</p></blockquote></div>",
+   "dateAdded": "2021-05-02T10:00:00Z",
+   "tags": []
+  }
+ },
+ {
+  "key": "PDF23456",
+  "version": 3,
+  "library": {
+   "type": "user",
+   "id": 0,
+   "name": "My Library"
+  },
+  "meta": {
+   "numChildren": 3
+  },
+  "data": {
+   "key": "PDF23456",
+   "itemType": "attachment",
+   "parentItem": "ABCD2345",
+   "linkMode": "imported_file",
+   "title": "Full Text PDF",
+   "contentType": "application/pdf",
+   "filename": "anes.pdf",
+   "tags": []
+  }
+ },
+ {
+  "key": "LNK23456",
+  "version": 3,
+  "library": {
+   "type": "user",
+   "id": 0,
+   "name": "My Library"
+  },
+  "meta": {
+   "numChildren": 0
+  },
+  "data": {
+   "key": "LNK23456",
+   "itemType": "attachment",
+   "parentItem": "ABCD2345",
+   "linkMode": "linked_url",
+   "title": "PubMed entry",
+   "contentType": "text/html",
+   "url": "https://pubmed.example/1",
+   "tags": []
+  }
+ }
+]

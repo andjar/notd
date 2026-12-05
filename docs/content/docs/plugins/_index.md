@@ -17,6 +17,7 @@ Everything beyond notes, links, search, queries, files and export is a plugin, i
 | `pst` | Outlook archives: **Import an Outlook archive (.pst)** makes each folder of a `.pst` file a page, `Outlook archive/Inbox`, that shows its e-mails by month, with their attachments and attached e-mails; each e-mail shows on the day it was sent, too. Big archives go in a few seconds at a time. Also a command-line tool. See [Outlook archive](pst/). |
 | `rss` | Feeds in notes: a block with `{feed:: https://…}` gets the feed's new items under it, each once, shown by day or by hour through the block's view. Feeds are read every hour (`rss_every`, in minutes) and straight away when the address is written. See [RSS](rss/). |
 | `tasks` | TODO/DOING/WAITING/DONE/CANCELLED with a checkbox, start, scheduled, deadline and done times, the `task:` query filter and an agenda on journal pages. Read `plugins/tasks/` as an example: it uses syntax, commands, a panel, an indexer and a filter. |
+| `zotero` | References from Zotero on this computer: **/Zotero** searches your library and cites an item as `[[@citekey]]`, with a page of its own holding its fields, abstract, Zotero notes and PDF highlights, each highlight linking to its place in the PDF. Brought up to date when you open it, without overwriting what you edited. Needs Zotero 7 or later, open, with other applications allowed. See [Zotero](zotero/). |
 
 ## A plugin is a folder
 

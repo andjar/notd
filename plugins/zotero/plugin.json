@@ -1,0 +1,9 @@
+{
+  "name": "zotero",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "References from Zotero on this computer: /Zotero cites an item as [[@citekey]], a page with its fields, abstract, Zotero notes and PDF highlights (each linking back to its place), brought up to date when you open it.",
+  "browser": "main.js",
+  "server": "server.php",
+  "styles": ["zotero.css"]
+}
