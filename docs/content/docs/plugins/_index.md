@@ -10,6 +10,7 @@ Everything beyond notes, links, search, queries, files and export is a plugin, i
 
 | Plugin | Does |
 | --- | --- |
+| `capture` | Capture from anywhere: a **Save to notd** bookmarklet (from **Capture bookmarklet** in the palette) sends the page you are on, its title and the text you selected, with a note of your own, to the end of the page "Inbox" (`capture_page`) or of today. A small window opens and closes again; on a phone, the tab goes back to the page. A phone shortcut can open the same address. See [Capture](capture/). |
 | `excalidraw` | Drawings: **/Drawing** opens [Excalidraw](https://excalidraw.com) over the page; the drawing is saved as an SVG picture with the drawing inside it, so it shows in notes and the export like any image, and a click opens it again. Logseq drawings (`.excalidraw` files) open the same way. See [Excalidraw](excalidraw/). |
 | `git` | Version history: a minute after you stop typing (`git_delay`), the Markdown export is committed to a git repository (`git_dir`, default `history/` in the data folder). A History section under each page lists its versions; look at one and restore it. Needs the `git` program on the server. |
 | `kanban` | Boards: `{{kanban}}` in a block shows tasks as cards in columns by state, or any notes a query finds by a field (`group:stage`). Drag a card to another column to change its keyword or field. Needs `tasks` for boards of tasks. See [Kanban](kanban/). |
