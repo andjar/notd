@@ -22,6 +22,7 @@ GET /api/v1/plugins
   {"name": "capture", "enabled": true, "problem": null, "browser": "plugins/capture/main.js"},
   {"name": "excalidraw", "enabled": true, "problem": null, "browser": "plugins/excalidraw/main.js"},
   {"name": "git", "enabled": true, "problem": null, "browser": "plugins/git/main.js"},
+  {"name": "journal-calendar", "enabled": true, "problem": null, "browser": "plugins/journal-calendar/main.js"},
   {"name": "kanban", "enabled": true, "problem": null, "browser": "plugins/kanban/main.js"},
   {"name": "mail", "enabled": true, "problem": null, "browser": "plugins/mail/main.js"},
   {"name": "pages", "enabled": true, "problem": null, "browser": "plugins/pages/main.js"},

@@ -1,7 +1,7 @@
 /* The Zotero plugin: the picker (picker.js) and links that open in Zotero. */
 .zotero-picker { position: fixed; z-index: 70; width: min(30rem, calc(100vw - 16px)); padding: 0.6rem; background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); box-shadow: var(--shadow); font-size: 0.9rem; }
 .zotero-title { font-size: 0.75rem; color: var(--fg-faint); margin-bottom: 0.3rem; }
-.zotero-input { width: 100%; box-sizing: border-box; padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); color: var(--fg); font: inherit; }
+.zotero-input { width: 100%; box-sizing: border-box; padding: 0.35rem 0.5rem; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--fg); font: inherit; }
 .zotero-input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .zotero-hint { margin: 0.3rem 0 0; min-height: 1.2em; font-size: 0.8rem; color: var(--fg-soft); }
 .zotero-hint:empty { display: none; }
@@ -12,7 +12,7 @@
 .zotero-result[aria-selected="true"] { background: var(--bg-hover); }
 .zotero-result-title { color: var(--fg); line-height: 1.35; }
 .zotero-result-line { font-size: 0.8rem; color: var(--fg-soft); }
-.zotero-result-badge { align-self: flex-start; margin-top: 0.1rem; padding: 0 0.4rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-size: 0.72rem; }
+.zotero-result-badge { align-self: flex-start; margin-top: 0.1rem; padding: 0 0.4rem; border-radius: var(--radius); background: var(--accent-soft); color: var(--accent); font-size: 0.72rem; }
 .zotero-link { color: var(--accent); text-decoration: none; cursor: pointer; }
 .zotero-link:hover { text-decoration: underline; }
 .zotero-mark { display: inline-block; width: 0.6em; height: 0.6em; margin-right: 0.35em; border-radius: 50%; vertical-align: 0.05em; }

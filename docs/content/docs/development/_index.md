@@ -178,7 +178,7 @@ client/
   lib/outline.js  the one place blocks change: model + undo/redo + outbox, and change events for the view
   panels/plugins.js  the plugins panel and the safe-mode notice
   panels/         the core panels: search and save status (the bar), page title with the favourite star,
-                  favourites, recent pages and calendar (left)
+                  favourites and recent pages (left)
   ui/gate.js      the login screen
   ui/page.js      one page on screen: loads it, draws its outline, one outbox for the app
   ui/journal.js   the journal: today's page, then earlier days with notes, loaded as you scroll

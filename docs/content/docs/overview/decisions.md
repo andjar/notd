@@ -113,3 +113,17 @@ After decision 19 the owner asked for notd 3's design and the Logseq look to be 
 - **Quieter inline code.** notd 3 set code as plain monospace. Logseq's grey-on-grey chips are noisy in running text and only 3.9:1. Code now sits on a lighter tint in darker grey, at 7.8:1.
 
 Not taken: notd 3's outlined 20 px checkbox and full-size keywords (the owner prefers Logseq's), its right-hand sidebar (linked references sit under the page), its loose and uneven spacing between task rows, its 1.7 line height (1.5 suits short outline lines), and its "Today" button (Journals already goes to today).
+
+## 21. Corners, the sidebar, and the calendar as a plugin (2026-12-05)
+
+The owner asked about sharp or rounded corners, a Today button, a less crowded sidebar, a centred logo that opens the journal, and whether the calendar and search should have been plugins.
+
+**Corners: a small, fixed scale.** Two radii and a circle, used by rule. That consistency matters more than the choice between sharp and round. Fully sharp would read severe next to Inter's round letters. Large radii read soft and app-like, and they waste space in a dense outline. So: 4 px (`--radius`) for small things (buttons, chips, code, fields, rows under the pointer, inputs); 8 px (`--radius-lg`) for containers (the calendar card, the agenda, menus, dialogs); circles only for points (bullets, calendar days, dots). Logseq's square checkbox is the one deliberate exception, its signature at 16 px. The 22 corners that were hard-coded (2–8 px, and a few 999 px pills) now use the two tokens.
+
+**Today button: yes.** The calendar is often browsed months away, and coming back took a click on Journals and a scroll. **Today** sits between the arrows. It opens today's page in its month, and is greyed out when that is already on screen. notd 3 had one.
+
+**The sidebar in sections, kept apart by space rather than lines.** The logo is centred in a band of its own, with a hairline below it, and opens the journal. Below it: one group of links to whole views (Journals, All pages, TODO, WAITING; the task links used to sit under the calendar), the calendar as a card (page-coloured, bordered, 8 px), the lists of pages (Favourites, Recent), and New page and Plugins at the foot. Sections are 1.1 rem apart. The calendar's own "Calendar" heading went: the card says what it is, and the month heading now has room for Today.
+
+**Calendar: a plugin, `journal-calendar`.** It is one view onto journal days among others, and it needs nothing the plugin API lacks (a panel, `api.journalDays`, the core's cache and route helpers). As a plugin it can be switched off, or copied under another name and changed, without touching the core. It also took about 70 lines out of the core's JavaScript budget, which had 2 lines left. (`calendar` is the .ics plugin, hence the name.)
+
+**Search: the engine stays in the core, the bar can be replaced.** Finding and opening pages is how notd is used at all. Ctrl+K, New page, links and page creation all go through the switcher, and the full-text index belongs to the server's core job of "links, backlinks, fields, search". A notd without it would not work, so it is not optional. What a user may want to change is how search looks and where it sits. For that, plugins gained `panels.remove(id)`, which takes away any panel, the core's included. A plugin can remove `search` and put its own bar in its place, running `palette.open`. The same goes for favourites, recent pages and the rest.

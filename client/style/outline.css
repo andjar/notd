@@ -32,7 +32,7 @@
   color: var(--fg-faint);
   cursor: pointer;
   opacity: 0;
-  border-radius: 4px;
+  border-radius: var(--radius);
 }
 .toggle::before {                     /* a crisp filled micro-triangle, pointing down when open */
   content: "";
@@ -166,11 +166,11 @@
   white-space: pre;
   max-width: 100%;
 }
-.md code { font-family: var(--font-mono); font-size: 0.9em; background: var(--code-bg); color: var(--code-fg); padding: 0.1em 0.3em; border-radius: 3px; }
+.md code { font-family: var(--font-mono); font-size: 0.9em; background: var(--code-bg); color: var(--code-fg); padding: 0.1em 0.3em; border-radius: var(--radius); }
 .md pre code { background: none; padding: 0; }
-.md blockquote { margin: 0.2rem 0; padding: 0.35rem 0.75rem; border-left: 0; background: var(--card-bg); border-radius: 4px; color: var(--fg); }
+.md blockquote { margin: 0.2rem 0; padding: 0.35rem 0.75rem; border-left: 0; background: var(--card-bg); border-radius: var(--radius); color: var(--fg); }
 .content > blockquote:first-child { margin-top: -0.35rem; }
-.block:not(.editing) > .row > .content.md:not(:has(> .heading-line)):has(> p + p) { background: var(--card-bg); padding: 0.35rem 0.75rem; margin: -0.35rem 0 0.25rem; border-radius: 4px; }
+.block:not(.editing) > .row > .content.md:not(:has(> .heading-line)):has(> p + p) { background: var(--card-bg); padding: 0.35rem 0.75rem; margin: -0.35rem 0 0.25rem; border-radius: var(--radius); }
 .md img { max-width: 100%; max-height: 28rem; height: auto; border-radius: var(--radius); vertical-align: middle; }
 .md a[href^="api/v1/file?"]:not(:has(img))::before {   /* a stored file that is not an image: a paper clip */
   content: "";
@@ -224,7 +224,7 @@
   align-items: baseline;
   font-size: 0.82em;
   padding: 0 0.45em;
-  border-radius: 4px;
+  border-radius: var(--radius);
   background: var(--card-bg);
   text-decoration: none;
 }
@@ -239,7 +239,7 @@
   max-width: 100%;
   padding: 4px 8px;
   background: var(--card-bg);
-  border-radius: 4px;
+  border-radius: var(--radius);
   font-size: 0.9375rem;
   line-height: 1.5;
   text-decoration: none;
@@ -340,7 +340,7 @@ section > .view-archive-all { float: right; margin-top: 0.4rem; }
 .page-views.body .query-items { border-left: 0; }
 .page-views.body .page-view > .query-note { margin-bottom: 0.75rem; }
 .view-pager { display: flex; align-items: baseline; gap: 0.75rem; margin: 1rem 0 0 var(--inset); font-size: 0.85rem; color: var(--fg-faint); }
-.view-pager button { color: var(--accent); background: none; border: 1px solid var(--border); border-radius: 4px; padding: 0.15rem 0.6rem; cursor: pointer; }
+.view-pager button { color: var(--accent); background: none; border: 1px solid var(--border); border-radius: var(--radius); padding: 0.15rem 0.6rem; cursor: pointer; }
 .view-pager button:disabled { color: var(--fg-faint); cursor: default; }
 .query-table { overflow-x: auto; }
 .query-table table { border-collapse: collapse; font-size: 0.9rem; width: 100%; }

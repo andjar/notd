@@ -23,7 +23,7 @@ import { remote } from './lib/remote.js';
 import { syncTemplates, PREFIX as TEMPLATES } from './ui/templates.js';
 import { notice } from './lib/notice.js';
 import { addFileHandler } from './ui/attach.js';
-import { navPanel, newPagePanel, favouritesPanel, recentPanel, calendarPanel, statusPanel, headerPanel } from './panels/sidebar.js';
+import { navPanel, newPagePanel, favouritesPanel, recentPanel, statusPanel, headerPanel } from './panels/sidebar.js';
 import { layouts } from './lib/layouts.js';
 import { registerCoreLayouts, datedField } from './layouts.js';
 import { showView } from './ui/view.js';
@@ -57,6 +57,7 @@ export const notd = {
       panels: Object.freeze({
         register: (p) => panels.register({ ...p, id: `${name}:${p.id}` }),
         refresh: (slot) => panels.refresh(panels.context, slot),
+        remove: (id) => panels.unregister(id),   // the core's own too ('search', 'recent', ...): to put another in its place
       }),
       go: (title, block) => notd.go(title, block),
       syntax: Object.freeze({ register: (spec) => addSyntax({ ...spec, name: `${name}_${spec.name}` }) }),
@@ -158,7 +159,7 @@ async function start() {
   app.hidden = false;
   const palette = new Palette(go);
   const openSwitcher = () => palette.open(commands.context());
-  for (const p of [searchPanel({ open: openSwitcher }), headerPanel(), parentsPanel(), navPanel(), favouritesPanel(), recentPanel(), calendarPanel(),
+  for (const p of [searchPanel({ open: openSwitcher }), headerPanel(), parentsPanel(), navPanel(), favouritesPanel(), recentPanel(),
     newPagePanel({ open: openSwitcher }), statusPanel(), pluginsPanel(), safeModePanel()]) panels.register(p);
   document.addEventListener('notd:route', (e) => {
     forgetPages();
