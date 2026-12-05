@@ -160,4 +160,5 @@ test('combined links:/tag: queries inherit links from ancestor blocks', function
     ]);
     eq([$topic], array_column(Query::run($pdo, 'links:PRERISK')['nodes'], 'id'), 'standalone links: returns the linking block itself');
     eq([$task], array_column(Query::run($pdo, 'links:PRERISK priority:high')['nodes'], 'id'), 'combined filter inherits parent [[PRERISK]] link');
+    eq([$topic], array_column(Query::run($pdo, 'links:PRERISK page:2026-12-03')['nodes'], 'id'), 'page: only says where to look: no inheriting');
 });

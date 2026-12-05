@@ -12,6 +12,8 @@ const MAX_NODES = 5000;
 let opSeq = 0;
 const opId = () => `rem-${Date.now().toString(36)}-${(opSeq++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 let screenFinder = () => null;
+/** An edit made through a page's outline is sent first, so views read it back (offline, it stays queued). */
+const sent = (outline) => outline?.outbox.flush().catch(() => {});
 
 export const remote = {
   /** Lets page.js register a lookup for live outlines so view edits stay unified with open outlines. */
@@ -34,6 +36,7 @@ export const remote = {
       liveOutline.edit(id, text, { undoable: true });
       const n = nodes.get(id);
       if (n) n.text = text;
+      await sent(liveOutline);
       document.dispatchEvent(new CustomEvent('notd:changed-elsewhere', { detail: { ids: [id] } }));
       return;
     }
@@ -69,6 +72,7 @@ export const remote = {
     }
     try {
       for (let i = 0; i < serverOps.length; i += 1000) await api.ops(serverOps.slice(i, i + 1000));
+      if (localIds.length) await sent(screenFinder(localIds[0]));
       forgetCached();
       document.dispatchEvent(new CustomEvent('notd:changed-elsewhere', { detail: { ids: [...localIds, ...serverOps.map((o) => o.id)] } }));
     } catch (e) {

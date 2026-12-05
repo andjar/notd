@@ -26,19 +26,23 @@ def search_finds_pages_and_blocks_and_offers_to_create():
             errors = []
             page = open_page(b, s.url, errors)
             ready(page)
-            page.fill('.search input', 'kitch')
-            page.wait_for_selector('.search-results li')
-            items = page.locator('.search-results li').all_inner_texts()
+            page.keyboard.press('Control+k')                                # search is in the palette since 0aca0c7
+            page.fill('.menu.palette input', 'kitch')
+            page.wait_for_selector('.menu.palette .menu-snippet')             # blocks come with the full-text search
+            items = page.locator('.menu.palette li').all_inner_texts()
             assert items[0].startswith('Kitchen renovation'), items
             assert any('tiles' in i for i in items), items
-            assert items[-1] == 'Create page kitch', items
-            assert page.locator('.search-results mark').count() >= 1
-            page.press('.search input', 'Enter')
+            assert items[-1].startswith('Create page “kitch”'), items
+            assert page.locator('.menu.palette .menu-snippet mark').count() >= 1
+            page.press('.menu.palette input', 'Enter')
             page.wait_for_function("document.title === 'Kitchen renovation · notd'")
-            page.fill('.search input', 'Brand new page')
-            page.wait_for_selector('.search-results .create')
-            page.press('.search input', 'ArrowDown')
-            page.press('.search input', 'Enter')
+            page.keyboard.press('Control+k')
+            page.fill('.menu.palette input', 'Brand new page')
+            page.wait_for_selector('.menu.palette li:has-text("Create page “Brand new page”")')
+            page.press('.menu.palette input', 'End')
+            for _ in range(page.locator('.menu.palette li').count() - 1):
+                page.press('.menu.palette input', 'ArrowDown')
+            page.press('.menu.palette input', 'Enter')
             page.wait_for_function("document.title === 'Brand new page · notd'")
             assert errors == [], errors
     finally:
@@ -55,9 +59,9 @@ def favourites_are_kept_in_the_notebook():
             page = open_page(b, s.url + '#/page/Kitchen%20renovation', errors)
             ready(page)
             page.wait_for_selector('.page-title h1:text("Kitchen renovation")')
-            assert page.locator('[data-panel=favourites] .hint').count() == 1
+            page.wait_for_selector('[data-panel=favourites]', state='hidden')   # no favourites: no panel
             page.click('.star')
-            page.wait_for_selector('[data-panel=favourites] a:text("Kitchen renovation")')
+            page.wait_for_selector('[data-panel=favourites] a:has-text("Kitchen renovation")')
             assert page.get_attribute('.star', 'aria-pressed') == 'true'
             fav = s.api('GET', 'page?title=notd/favourites')
             assert [b['text'] for b in fav['blocks']] == ['[[Kitchen renovation]]'], fav
@@ -65,7 +69,7 @@ def favourites_are_kept_in_the_notebook():
             ready(page)
             page.wait_for_selector('.star.on')
             page.click('.star')
-            page.wait_for_selector('[data-panel=favourites] .hint')
+            page.wait_for_selector('[data-panel=favourites]', state='hidden')
             assert s.api('GET', 'page?title=notd/favourites')['blocks'] == []
             assert errors == [], errors
     finally:
@@ -83,21 +87,21 @@ def recent_pages_and_the_calendar():
             ready(page)
             page.wait_for_selector('.calendar a.dot[data-day="2026-11-03"]')
             assert page.locator('.calendar a.selected').get_attribute('data-day') == '2026-11-03'
-            assert 'November 2026' in page.text_content('.calendar-head h2')
+            assert 'November 2026' in page.text_content('.calendar-head span')
             page.click('.calendar a[data-day="2026-11-10"]')
             page.wait_for_function("document.title === '2026-11-10 · notd'")
             page.click('[aria-label="Previous month"]')
-            page.wait_for_selector('.calendar-head h2:has-text("October 2026")')
+            page.wait_for_selector('.calendar-head span:has-text("October 2026")')
             s.ops({'op': 'create', 'kind': 'page', 'id': D, 'title': '2026-10-05'},   # another device writes a day
                   {'op': 'create', 'parent': D, 'text': 'from the phone'})
             page.evaluate('notd.feed.poll()')
             page.wait_for_selector('.calendar a.dot[data-day="2026-10-05"]')    # the feed brings it ...
-            assert 'October 2026' in page.text_content('.calendar-head h2')     # ... and the month browsed to stays
+            assert 'October 2026' in page.text_content('.calendar-head span')     # ... and the month browsed to stays
             page.evaluate("location.hash = '#/page/Kitchen%20renovation'")
-            page.wait_for_selector('[data-panel=recent] li:first-child a:text("Kitchen renovation")')
+            page.wait_for_selector('[data-panel=recent] li:first-child a:has-text("Kitchen renovation")')
             recent = page.eval_on_selector_all('[data-panel=recent] a', 'els => els.map((a) => [a.title, a.textContent])')
             assert [t for t, _ in recent[:3]] == ['Kitchen renovation', '2026-11-10', '2026-11-03'], recent
-            assert recent[1][1] != '2026-11-10' and '10' in recent[1][1], recent      # a day is shown as a date
+            assert recent[1][1] == '2026-11-10', recent                                 # a day is shown as it is written (0aca0c7)
             assert page.get_attribute('[data-panel=recent] a >> nth=0', 'aria-current') == 'page'
             assert page.inner_text('[data-panel=status]') == 'Saved'
             assert errors == [], errors
@@ -123,7 +127,7 @@ def each_read_reaches_the_server_once():
             page.wait_for_selector('.calendar a')
             page.evaluate("location.hash = '#/page/Kitchen%20renovation'")
             page.wait_for_selector('.page-title h1:text("Kitchen renovation")')
-            page.wait_for_selector('[data-panel=favourites] .hint')
+            page.wait_for_selector('[data-panel=favourites]', state='hidden')
             page.wait_for_timeout(300)
             again = sorted({a for a in asked if asked.count(a) > 1})
             assert again == [], f'asked more than once: {again}\nall: {asked}'

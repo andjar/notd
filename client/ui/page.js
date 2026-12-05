@@ -32,18 +32,12 @@ export const outbox = new Outbox({
   })),
   onApplied: (data, sent) => {
     forgetCached();
-    if (data?.clock) {
-      for (const s of live) {
-        for (const op of sent) {
-          const n = s.outline.model.get(op.id);
-          if (n) n.clock = data.clock;
-        }
-      }
+    for (const s of live) {                      // each node its own clock: one batch stamps each with another
+      for (const op of sent) { const n = s.outline.model.get(op.id); if (n && data?.clocks?.[op.id]) n.clock = data.clocks[op.id]; }
     }
   },
   onAuthExpired: () => document.dispatchEvent(new CustomEvent('notd:auth-expired')),
   onRejected: async (e, sent) => {
-    console.error('The server refused changes:', e.message);
     const conflict = e?.code === 'conflict' && sent?.length === 1 && sent[0]?.op === 'edit';
     if (conflict) {
       const op = sent[0];
@@ -56,6 +50,7 @@ export const outbox = new Outbox({
         return;
       }
     }
+    console.error('The server refused changes:', e.message);   // not for a conflict kept as a copy above
     notice(`Changes could not be saved: ${e.message}`, { error: true });
     for (const s of live) s.reload();
   },

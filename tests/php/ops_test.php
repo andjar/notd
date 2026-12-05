@@ -154,6 +154,18 @@ test('ifClock rejects stale edits with 409 conflict', function () {
     eq('v2', Nodes::get($pdo, $a)['text']);
 });
 
+test('a batch answers with each node\'s own clock, so a next edit with ifClock is not a conflict', function () {
+    $pdo = fresh_db();
+    $p = page($pdo);
+    [$a, $b] = [new_id(), new_id()];
+    ops($pdo, ['op' => 'create', 'id' => $a, 'parent' => $p, 'text' => 'a'], ['op' => 'create', 'id' => $b, 'parent' => $p, 'text' => 'b']);
+    $r = ops($pdo, ['op' => 'edit', 'id' => $a, 'text' => 'TODO a'], ['op' => 'edit', 'id' => $b, 'text' => 'TODO b']);
+    $clocks = (array) $r['clocks'];
+    eq([Nodes::get($pdo, $a)['clock'], Nodes::get($pdo, $b)['clock']], [$clocks[$a], $clocks[$b]]);
+    ok($clocks[$a] !== $clocks[$b], 'two nodes, two clocks');
+    eq('applied', ops($pdo, ['op' => 'edit', 'id' => $a, 'text' => 'a', 'ifClock' => $clocks[$a]])['results'][0]['status']);
+});
+
 test('Clock rolls over cleanly at 0xffff without producing 5-digit hex', function () {
     $pdo = fresh_db();
     $future = str_pad((string) (now_ms() + 60_000), 16, '0', STR_PAD_LEFT);

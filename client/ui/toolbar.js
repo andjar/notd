@@ -34,7 +34,7 @@ export class Toolbar {
       this.el.append(b);
     }
     document.body.append(this.el);
-    document.addEventListener('focusin', () => this.#update());
+    for (const ev of ['focusin', 'selectionchange']) document.addEventListener(ev, () => this.#update());   // a focused block can become editable later
     document.addEventListener('focusout', () => setTimeout(() => this.#update(), 0));
     const mq = matchMedia(SMALL);
     mq.addEventListener?.('change', () => this.#update());

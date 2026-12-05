@@ -40,16 +40,17 @@ def a_day_shows_what_is_dated_on_it():
             errors = []
             page = open_page(b, s.url, errors)
             dated = '.today [data-view=dated]'
-            page.wait_for_selector(f'{dated} h2:text("16 notes dated this day")')
+            page.wait_for_selector(f'{dated} h2:text("15 notes dated this day")')     # today, the open task is in the agenda (8b5ed11)
             headings = page.locator(f'{dated} > section > h4, {dated} > details summary h4').all_inner_texts()
-            assert headings == ['Published', 'Dated', 'Due'], headings
+            assert headings == ['Published', 'Dated'], headings
+            assert page.locator(f'{dated} li[data-node="{TASK}"]').count() == 0, 'not twice on today'
             assert page.locator(f'{dated} > details:not([open])').count() == 1, 'the 14 feed items start folded'
             assert page.inner_text(f'{dated} > details summary .view-count') == '14'
             assert 'date' not in page.inner_text(f'{dated} > section:has(h4:text("Dated"))'), 'the date the heading says is left out'
             assert 'No date' not in page.inner_text(dated)
             assert 'Written today' not in page.inner_text(dated), 'what is on the day itself is in its tree, not twice'
 
-            page.click(f'{dated} li[data-node="{TASK}"] .task-box')                   # a task there is the task itself
+            page.click(f'.today [data-view="tasks.agenda"] li[data-node="{TASK}"] .task-box')   # a task there is the task itself
             page.wait_for_function(f"""() => fetch('api/v1/page?title=Work').then((r) => r.json())
                 .then((p) => p.blocks.find((b) => b.id === '{TASK}').text.startsWith('DOING'))""")
 

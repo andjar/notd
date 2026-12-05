@@ -7,7 +7,7 @@ import { Outline } from '../../client/lib/outline.js';
 
 const P = 'page';
 const lines = (m) => m.list().map((n) => '  '.repeat(m.depth(n.id)) + n.text);
-const memory = () => { const s = new Map(); return { getItem: (k) => s.get(k) ?? null, setItem: (k, v) => s.set(k, v), removeItem: (k) => s.delete(k), s }; };
+const memory = () => { const s = new Map(); return { getItem: (k) => s.get(k) ?? null, setItem: (k, v) => s.set(k, v), removeItem: (k) => s.delete(k), key: (i) => [...s.keys()][i] ?? null, get length() { return s.size; }, s }; };
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const micro = () => new Promise((r) => queueMicrotask(r));
 
@@ -163,6 +163,12 @@ test('outline: unsent operations survive a reload of the page', () => {
   o1.load({ id: P }, []);
   const a = o1.create({ text: 'not yet saved' });
   o1.create({ parent: a, text: 'child' });
+  for (const tab of ['second', 'third']) {                         // other tabs open meanwhile
+    const sibling = new Outline({ outbox: new Outbox({ storage, send: () => new Promise(() => {}) }) });
+    sibling.load({ id: P }, []);
+    assert.deepEqual(lines(sibling.model), [], `the ${tab} tab leaves the queue of a tab still open alone`);
+  }
+  box1.release();                                                   // the page goes away (pagehide)
   const box2 = new Outbox({ storage, send: () => new Promise(() => {}) });
   const o2 = new Outline({ outbox: box2 });
   o2.load({ id: P }, []);

@@ -31,7 +31,11 @@ export class Outbox {
     this.waiters = [];
     this.status = null;
     if (this.queue.length) this.#persist();
+    if (this.storage && typeof addEventListener === 'function') addEventListener('pagehide', (e) => e.persisted || this.release());
   }
+
+  /** The page is going away (a reload, or the tab closed): the next page takes the queue over at once. */
+  release() { try { this.storage?.removeItem(this.key + ':ts'); } catch { /* ignore */ } }
 
   #readKey(k) {
     try {
@@ -58,7 +62,7 @@ export class Outbox {
       const stale = [];
       for (let i = 0; i < this.storage.length; i++) {
         const k = this.storage.key(i);
-        if (k && k.startsWith(this.baseKey + '.') && k !== this.key) {
+        if (k && k.startsWith(this.baseKey + '.') && !k.endsWith(':ts') && k !== this.key) {
           const stamp = Number(this.storage.getItem(k + ':ts') ?? 0);
           if (!stamp || Date.now() - stamp > 60000) stale.push(k);
         }

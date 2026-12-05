@@ -21,7 +21,7 @@ def small_uploads():
 def import_file(page, path):
     with page.expect_file_chooser() as chooser:
         page.keyboard.press('Control+k')
-        page.fill('.menu.palette input', 'outlook archive')
+        page.fill('.menu.palette input', '>outlook archive')
         page.click('.menu.palette li:has-text("Import an Outlook archive (.pst)")')
     chooser.value.set_files(path)
 
@@ -37,7 +37,7 @@ def an_archive_is_uploaded_in_pieces_and_imported():
             page.on('request', lambda r: uploads.append(r.url) if r.url.endswith('pst.upload') else None)
             page.wait_for_selector('.page')
             import_file(page, os.path.join(FIXTURES, 'dist-list.pst'))
-            page.wait_for_selector('[data-panel=status] :text("Imported 0 e-mails from dist-list.pst; left out 1 calendar items, 2 contacts")', timeout=30000)
+            page.wait_for_selector(r'[data-panel=status] :text-matches("Imported 0 e-mails from dist-list.pst; \\d+ calendar events; left out 2 contacts")', timeout=30000)   # a weekly meeting since 2016
             assert len(uploads) == 2, uploads                       # 271 KB in pieces of 256 KB
             assert s.api('GET', 'pst.status')['imports'] == [], 'nothing left unfinished'
             assert errors == [], errors

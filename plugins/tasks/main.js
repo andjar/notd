@@ -2,6 +2,7 @@
 // adds commands and an agenda on journal pages.
 
 import { LEAD, toggle, cycle, nextState, setKeyword, keyword } from './lib/tasks.js';
+import { cached } from '../../client/lib/cache.js';
 
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -121,7 +122,7 @@ export function activate(notd) {
     async render(el, ctx) {
       const token = ++seq;
       const cur = (ctx.route?.title ?? '').toLowerCase();
-      const count = (q) => notd.api.query(`${q} limit:200`).then((r) => r.nodes.length).catch(() => null);
+      const count = (q) => cached(`tasks:${q}`, () => notd.api.query(`${q} limit:200`)).then((r) => r.nodes.length).catch(() => null);   // once until the notebook changes
       const draw = (todoN, waitN) => render(html`<ul class="links">
         <li><a href="#/page/notd%2Ftasks%2Ftodo" aria-current=${cur === 'notd/tasks/todo' ? 'page' : 'false'}
             @click=${(e) => { if (!e.shiftKey && !e.ctrlKey && !e.metaKey) { e.preventDefault(); openTaskView('notd/tasks/todo'); } }}>
