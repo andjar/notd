@@ -142,7 +142,7 @@ def dark_mode_follows_the_system():
             page = open_page(b, s.url, errors, color_scheme='dark')
             page.wait_for_selector('#app:not([hidden])')
             bg = page.evaluate("getComputedStyle(document.body).backgroundColor")
-            assert bg == 'rgb(24, 25, 27)', bg
+            assert bg == 'rgb(0, 43, 54)', bg   # Logseq's dark teal (tokens.css)
     finally:
         s.stop()
 

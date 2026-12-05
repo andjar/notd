@@ -17,7 +17,7 @@ export function activate(notd) {
       const k = m[1];
       const done = k === 'DONE' || k === 'CANCELLED';
       return `<input type="checkbox" class="task-box" data-command="tasks.toggle" aria-label="Done"${done ? ' checked' : ''}${k === 'CANCELLED' ? ' disabled' : ''}>`
-        + `<button type="button" class="task-keyword task-${k.toLowerCase()}" data-command="tasks.next" title="Change state">${esc(k)}</button> `;
+        + `<button type="button" class="task-keyword task-${k.toLowerCase()}" data-command="tasks.next" title="Change state">${esc(k)} </button>`;   // the space inside: hidden with the word when done
     },
   });
 

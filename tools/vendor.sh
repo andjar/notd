@@ -34,15 +34,15 @@ rm -rf "$dst" && mkdir -p "$dst"
 cp "$tmp/dompurify/package/dist/purify.es.mjs" "$dst/purify.js"
 cp "$tmp/dompurify/package/LICENSE" "$dst/"
 
-# Newsreader: the serif for titles and headings (SIL Open Font License 1.1). The
-# variable font with optical sizes, in two parts: Latin (with Norwegian), and the
-# rest of Latin, which the browser only loads when a title needs it.
-fetch @fontsource-variable/newsreader@5.3.0 newsreader
-dst=client/vendor/newsreader
+# Inter: the sans-serif for all text, as in Logseq (SIL Open Font License 1.1). The
+# variable font, in two parts: Latin (with Norwegian), and the rest of Latin, which
+# the browser only loads when a page needs it.
+fetch @fontsource-variable/inter@5.3.0 inter
+dst=client/vendor/inter
 rm -rf "$dst" && mkdir -p "$dst"
-cp "$tmp/newsreader/package/files/newsreader-latin-opsz-normal.woff2" \
-   "$tmp/newsreader/package/files/newsreader-latin-ext-opsz-normal.woff2" \
-   "$tmp/newsreader/package/LICENSE" "$dst/"
+cp "$tmp/inter/package/files/inter-latin-wght-normal.woff2" \
+   "$tmp/inter/package/files/inter-latin-ext-wght-normal.woff2" \
+   "$tmp/inter/package/LICENSE" "$dst/"
 
 # Excalidraw: the drawing editor of the excalidraw plugin (MIT), with React 18 (MIT),
 # which it needs. Excalidraw 0.17 is the last release with a build that runs as a
