@@ -15,9 +15,9 @@
   align-items: start;
   --first: var(--row);              /* height of the first line */
 }
-.row.h1 { --first: calc(2rem * 1.3); }
-.row.h2 { --first: calc(1.5rem * 1.3); }
-.row.h3 { --first: calc(1.2rem * 1.3); }
+.row.h1 { --first: calc(1.75rem * 1.3); }
+.row.h2 { --first: calc(1.375rem * 1.3); }
+.row.h3 { --first: calc(1.15rem * 1.3); }
 
 .toggle, .bullet {
   height: var(--first);
@@ -72,11 +72,13 @@
 }
 /* A heading is the block's first line only (lib/markdown.js); while editing, the first line of the raw text. */
 :is(.row.h1, .row.h2, .row.h3) > .content > .heading-line, :is(.row.h1, .row.h2, .row.h3) > .content[contenteditable]::first-line { font-family: var(--font-title); font-weight: 600; line-height: 1.3; }
-.row.h1 > .content > .heading-line, .row.h1 > .content[contenteditable]::first-line { font-size: 2rem; }
-.row.h2 > .content > .heading-line, .row.h2 > .content[contenteditable]::first-line { font-size: 1.5rem; }
-.row.h3 > .content > .heading-line, .row.h3 > .content[contenteditable]::first-line { font-size: 1.2rem; }
+.row.h1 > .content > .heading-line, .row.h1 > .content[contenteditable]::first-line { font-size: 1.75rem; }
+.row.h2 > .content > .heading-line, .row.h2 > .content[contenteditable]::first-line { font-size: 1.375rem; }
+.row.h3 > .content > .heading-line, .row.h3 > .content[contenteditable]::first-line { font-size: 1.15rem; }
+/* From notd 3: a hairline under a big heading makes a section, so a long page can be scanned; the rule, not the size, does the work. */
+.row.h1 > .content > .heading-line, .row.h2 > .content > .heading-line { padding-bottom: 0.2rem; border-bottom: 1px solid var(--guide); }
 .heading-line { font-weight: 600; }   /* a heading shown in a view or a reference */
-.row.h1, .row.h2 { margin-top: 0.5rem; }
+.row.h1, .row.h2 { margin-top: 0.75rem; }
 
 /* Children: one indent width in, so a child's bullet sits under its parent's text, with the guide line down the middle of the parent's bullet. */
 .block > .children { margin-left: var(--indent); position: relative; }   /* a child's toggle sits under its parent's bullet */
@@ -233,6 +235,8 @@
   gap: 0.08rem;
   margin-top: 0.18rem;
   margin-block: 4px;
+  width: fit-content;                  /* as wide as the fields, not the page: metadata, not a slab (notd 3's chips) */
+  max-width: 100%;
   padding: 4px 8px;
   background: var(--card-bg);
   border-radius: 4px;
