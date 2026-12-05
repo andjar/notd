@@ -43,7 +43,7 @@ VIEW = '{view:: group:published:day sort:-published}'
 
 @test
 def a_feed_block_gets_its_items_and_can_be_read_again():
-    s, f = Server(), Feeds()
+    s, f = Server(env={'NOTD_RSS_ALLOW_PRIVATE': '1'}), Feeds()          # the test feeds are served from 127.0.0.1
     try:
         s.ops({'op': 'create', 'kind': 'page', 'id': PAGE, 'title': 'Feeds'},
               {'op': 'create', 'id': FEED, 'parent': PAGE, 'text': f'Garden {{feed:: {f.url}rss2.xml}} {VIEW}'})

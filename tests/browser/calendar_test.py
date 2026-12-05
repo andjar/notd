@@ -143,7 +143,7 @@ def an_ics_file_from_the_palette_goes_on_the_page_calendar_by_month():
         with browser() as b:
             errors = []
             page = open_page(b, s.url + '#/', errors)
-            page.wait_for_selector('.page-title')
+            page.wait_for_function('() => !!window.notd?.commands?.get?.("calendar.import")')   # plugins load after the page shows
             with page.expect_file_chooser() as chooser:
                 page.evaluate("notd.commands.run('calendar.import')")
             chooser.value.set_files(path)

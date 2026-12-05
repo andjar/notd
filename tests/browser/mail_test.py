@@ -49,7 +49,7 @@ def a_dropped_message_becomes_a_note_under_the_block_it_was_dropped_onto():
             page.wait_for_selector('[data-panel=status] [role=status]:has-text("is on Biobank already")')
             assert len(s.api('GET', 'page?title=Biobank')['blocks']) == len(blocks), 'nothing added twice'
             page.keyboard.press('Control+k')
-            page.fill('.menu.palette input', 'e-mail')
+            page.fill('.menu.palette input', '>e-mail')
             page.wait_for_selector('.menu.palette li:has-text("Add an e-mail (.eml or .msg file)")')
             assert errors == [], errors
     finally:
