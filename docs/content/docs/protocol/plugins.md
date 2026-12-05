@@ -21,9 +21,12 @@ GET /api/v1/plugins
   {"name": "git", "enabled": true, "problem": null, "browser": "plugins/git/main.js"},
   {"name": "kanban", "enabled": true, "problem": null, "browser": "plugins/kanban/main.js"},
   {"name": "mail", "enabled": true, "problem": null, "browser": "plugins/mail/main.js"},
+  {"name": "pages", "enabled": true, "problem": null, "browser": "plugins/pages/main.js"},
   {"name": "pst", "enabled": true, "problem": null, "browser": "plugins/pst/main.js"},
+  {"name": "right-sidebar", "enabled": true, "problem": null, "browser": "plugins/right-sidebar/main.js"},
   {"name": "rss", "enabled": true, "problem": null, "browser": "plugins/rss/main.js"},
-  {"name": "tasks", "enabled": true, "problem": null, "browser": "plugins/tasks/main.js"}
+  {"name": "tasks", "enabled": true, "problem": null, "browser": "plugins/tasks/main.js"},
+  {"name": "zotero", "enabled": true, "problem": null, "browser": "plugins/zotero/main.js"}
 ]}
 ```
 

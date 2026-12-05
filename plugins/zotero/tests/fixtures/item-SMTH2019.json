@@ -1,0 +1,30 @@
+{
+ "key": "SMTH2019",
+ "version": 12,
+ "library": {
+  "type": "user",
+  "id": 0,
+  "name": "My Library"
+ },
+ "meta": {
+  "creatorSummary": "WHO Consortium",
+  "parsedDate": "2019",
+  "numChildren": 0
+ },
+ "data": {
+  "key": "SMTH2019",
+  "version": 12,
+  "itemType": "book",
+  "title": "Placentas",
+  "creators": [
+   {
+    "creatorType": "author",
+    "name": "WHO Consortium"
+   }
+  ],
+  "publisher": "Oxford University Press",
+  "date": "Spring 2019",
+  "extra": "Citation Key: smith2019pla\nPMID: 9",
+  "tags": []
+ }
+}

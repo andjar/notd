@@ -1,0 +1,58 @@
+{
+ "key": "ABCD2345",
+ "version": 12,
+ "library": {
+  "type": "user",
+  "id": 0,
+  "name": "My Library"
+ },
+ "meta": {
+  "creatorSummary": "Ånes and Jarmund",
+  "parsedDate": "2021-03-04",
+  "numChildren": 3
+ },
+ "data": {
+  "key": "ABCD2345",
+  "version": 12,
+  "itemType": "journalArticle",
+  "title": "Cytokines in <i>preeclampsia</i>: a {review}",
+  "creators": [
+   {
+    "creatorType": "author",
+    "firstName": "Kari",
+    "lastName": "Ånes"
+   },
+   {
+    "creatorType": "author",
+    "firstName": "Anders Hagen",
+    "lastName": "Jarmund"
+   },
+   {
+    "creatorType": "editor",
+    "firstName": "Ed",
+    "lastName": "Itor"
+   }
+  ],
+  "abstractNote": "Preeclampsia is a {disorder:: of pregnancy}.\r\nWe review cytokines.",
+  "publicationTitle": "Frontiers in Immunology",
+  "date": "2021-03-04",
+  "DOI": "10.3389/fimmu.2021.123",
+  "url": "https://example.org/article 1",
+  "extra": "PMID: 123",
+  "tags": [
+   {
+    "tag": "preeclampsia",
+    "type": 0
+   },
+   {
+    "tag": "two words",
+    "type": 0
+   },
+   {
+    "tag": "Humans",
+    "type": 1
+   }
+  ],
+  "dateAdded": "2021-05-01T10:00:00Z"
+ }
+}
