@@ -28,6 +28,12 @@ final class Pst
     private const NID_ROOT = 0x122;
     private const NID_RECIPIENTS = 0x692;
     private const NID_ATTACHMENTS = 0x671;
+    private const NID_NAME_TO_ID_MAP = 0x61;
+    /** Property sets of named properties, as their GUIDs' bytes (MS-OXPROPS 1.3.2). */
+    public const PSETID_APPOINTMENT = '0220060000000000c000000000000046';
+    public const PSETID_MEETING = '90dad86e0b451b1098da00aa003f1305';
+    private const PS_MAPI = '2803020000000000c000000000000046';
+    private const PS_PUBLIC_STRINGS = '2903020000000000c000000000000046';
     /** NDB_CRYPT_PERMUTE: each byte of a data block through this table (MS-PST 5.1). */
     private const PERMUTE = '47f1b4e60b6a7248854e9eebe2f89453e0bba002e85a09abdbe3bac67cc310dd39059630f53760828cc9134a6b1df3fb8f2697ca911701c4322d6e3195ffd923'
         . 'd1005e79dc443b1a28c5615720903d83b943be67d2464276c06d5b7eb20f16293ca903540dda5ddff6b7c762cd8d06d3695c86d614f7a56675acb1e94521700c'
@@ -42,6 +48,7 @@ final class Pst
     private string $from;
     private string $to;
     private array $pages = [];
+    private ?array $named = null;
 
     public function __construct(string $path)
     {
@@ -288,6 +295,67 @@ final class Pst
     {
         $node = $this->node($nid);
         return $node === null ? '' : ((new PstProperties($node->heap()))->string(0x001A) ?? 'IPM.Note');
+    }
+
+    /**
+     * The archive's named properties with numbers (MS-PST 2.4.7): ["<set GUID bytes in hex>:<number>" => property id].
+     * Outlook keeps most of an appointment in them: where, when, how it repeats.
+     */
+    public function named(): array
+    {
+        if ($this->named !== null) {
+            return $this->named;
+        }
+        $this->named = [];
+        $node = $this->node(self::NID_NAME_TO_ID_MAP);
+        if ($node === null) {
+            return $this->named;
+        }
+        $p = new PstProperties($node->heap());
+        $guids = $p->binary(0x0002) ?? '';
+        $entries = $p->binary(0x0003) ?? '';
+        for ($at = 0; $at + 8 <= strlen($entries); $at += 8) {
+            ['id' => $number, 'guid' => $g, 'index' => $index] = unpack('Vid/vguid/vindex', $entries, $at);
+            if (($g & 1) === 1) {
+                continue;                                                  // named by a string
+            }
+            $set = match ($g >> 1) {
+                1 => self::PS_MAPI,
+                2 => self::PS_PUBLIC_STRINGS,
+                default => bin2hex(substr($guids, (($g >> 1) - 3) * 16, 16)),
+            };
+            $this->named["$set:$number"] = 0x8000 + $index;
+        }
+        return $this->named;
+    }
+
+    /**
+     * A calendar item as OutlookCalendar::series() takes it (the calendar plugin): its subject, text, people and
+     * place, when it starts and ends, whether it lasts all day, how it repeats and on which clock.
+     */
+    public function appointment(int $nid): array
+    {
+        $node = $this->node($nid) ?? throw new RuntimeException("This data file is damaged (item $nid is missing).");
+        $p = new PstProperties($node->heap());
+        $m = $this->message($nid, $node);
+        $named = $this->named();
+        $get = function (string $set, int $number, string $as) use ($p, $named): mixed {
+            $id = $named["$set:$number"] ?? null;
+            return $id === null ? null : $p->$as($id);
+        };
+        $a = self::PSETID_APPOINTMENT;
+        $name = fn(?array $who): string => $who === null ? '' : (trim($who['name']) ?: $who['email']);
+        return [
+            'subject' => $m['subject'], 'body' => $m['text'], 'location' => $get($a, 0x8208, 'string') ?? '',
+            'start' => $get($a, 0x820D, 'time') ?? $p->time(0x0060), 'end' => $get($a, 0x820E, 'time') ?? $p->time(0x0061),
+            'allDay' => (bool) $get($a, 0x8215, 'int'),
+            'recur' => $get($a, 0x8223, 'int') ? $get($a, 0x8216, 'binary') : null,
+            'zone' => $get($a, 0x8233, 'binary'),
+            'cancelled' => (($get($a, 0x8217, 'int') ?? 0) & 0x4) !== 0,          // asfCanceled
+            'organizer' => in_array(strtolower($name($m['from'])), ['', 'unknown'], true) ? '' : $name($m['from']),
+            'people' => array_values(array_filter(array_map($name, [...$m['to'], ...$m['cc']]))),
+            'uid' => bin2hex($get(self::PSETID_MEETING, 0x23, 'binary') ?? $get(self::PSETID_MEETING, 0x03, 'binary') ?? $p->binary(0x300B) ?? ''),
+        ];
     }
 
     /** A message in the shape of MailMessage::parse (plus class and embedded). */

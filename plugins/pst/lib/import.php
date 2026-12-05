@@ -11,12 +11,20 @@
 // plugin shows them by month. Its {date:: …} shows it on the day it was sent in
 // the journal, too. The id comes from the Message-ID, so importing the same
 // archive twice adds nothing twice.
-// Calendar items, contacts and the like are counted and left out.
+//
+// Calendar items become events on their folder's page, "Outlook archive/Calendar",
+// each on its day, when the calendar plugin is on (see its lib/outlook.php):
+// a repeating meeting once for each time it happened, up to today. Contacts,
+// tasks and the like are counted and left out (so are calendar items, without
+// the calendar plugin).
 
 declare(strict_types=1);
 
 require_once __DIR__ . '/pst.php';
 require_once dirname(__DIR__, 2) . '/mail/lib/mail.php';
+
+/** The calendar plugin's code, which turns calendar items into events. */
+const PST_CALENDAR = __DIR__ . '/../../calendar/lib/outlook.php';
 
 /** The page an archive's folders are pages under: "Outlook archive/Inbox". */
 const PST_PAGE = 'Outlook archive';
@@ -51,7 +59,7 @@ final class PstImport
             }
         }
         $plan = ['id' => $id ?? bin2hex(random_bytes(8)), 'name' => $name, 'path' => $path, 'owned' => $owned, 'items' => $items,
-            'total' => count($items), 'done' => 0, 'added' => 0, 'there' => 0, 'left' => [], 'problems' => [], 'finished' => $items === []];
+            'total' => count($items), 'done' => 0, 'added' => 0, 'there' => 0, 'events' => 0, 'left' => [], 'problems' => [], 'finished' => $items === []];
         self::save($plan);
         if ($plan['finished']) {
             self::finish($plan);
@@ -120,20 +128,53 @@ final class PstImport
     {
         $class = $pst->messageClass($nid);
         $kind = self::kind($class);
+        if ($kind === 'calendar items' && self::calendar($pdo)) {
+            self::appointment($pdo, $pst, $plan, $folder, $nid);
+            return;
+        }
         if ($kind !== null) {
             $plan['left'][$kind] = ($plan['left'][$kind] ?? 0) + 1;
             return;
         }
         $m = $pst->message($nid);
         $seed = $m['message_id'] !== '' ? "<{$m['message_id']}>" : 'pst' . json_encode([$m['subject'], $m['from'], $m['date'], mb_substr($m['text'], 0, 200)]);
-        if (!isset($plan['made'][$folder])) {                     // "Outlook archive" lists the folders, each its subfolders
-            self::pagesAbove($pdo, PST_PAGE . "/$folder");
-            $plan['made'][$folder] = true;
-        }
+        self::folderPage($pdo, $plan, $folder);
         $r = Mail::addParsed($pdo, $m, $seed, PST_PAGE . "/$folder");
         $r['added'] ? $plan['added']++ : $plan['there']++;
         foreach ($r['warnings'] as $w) {
             self::problem($plan, "“{$r['subject']}”: not stored: $w");
+        }
+    }
+
+    /** A calendar item as events on its folder's page: each time it happens, up to today (an archive is history). */
+    private static function appointment(PDO $pdo, Pst $pst, array &$plan, string $folder, int $nid): void
+    {
+        require_once PST_CALENDAR;
+        require_once dirname(PST_CALENDAR) . '/calendar.php';
+        $events = CalendarSeries::occurrences(OutlookCalendar::series($pst->appointment($nid)), null, time(), false, 1000);
+        self::folderPage($pdo, $plan, $folder);
+        [$page] = Calendar::place($pdo, null, PST_PAGE . "/$folder");
+        $plan['events'] = ($plan['events'] ?? 0) + Calendar::put($pdo, $page, $events)['added'];
+    }
+
+    /** Whether calendar items can become events: the calendar plugin is here and on. */
+    private static function calendar(PDO $pdo): bool
+    {
+        static $on = null;
+        $on ??= new WeakMap();
+        if (!isset($on[$pdo])) {
+            $listed = array_column(Plugins::listing($pdo), null, 'name')['calendar'] ?? null;
+            $on[$pdo] = is_file(PST_CALENDAR) && $listed !== null && $listed['enabled'] && $listed['problem'] === null;
+        }
+        return $on[$pdo];
+    }
+
+    /** "Outlook archive" lists the folders, each its subfolders: makes the pages above a folder's page, once. */
+    private static function folderPage(PDO $pdo, array &$plan, string $folder): void
+    {
+        if (!isset($plan['made'][$folder])) {
+            self::pagesAbove($pdo, PST_PAGE . "/$folder");
+            $plan['made'][$folder] = true;
         }
     }
 
@@ -213,7 +254,7 @@ final class PstImport
     {
         $total = isset($plan['total']) ? (int) $plan['total'] : count($plan['items'] ?? []);
         return ['id' => $plan['id'], 'name' => $plan['name'], 'total' => $total, 'done' => $plan['done'],
-            'added' => $plan['added'], 'there' => $plan['there'], 'left' => (object) $plan['left'],
+            'added' => $plan['added'], 'there' => $plan['there'], 'events' => (int) ($plan['events'] ?? 0), 'left' => (object) $plan['left'],
             'problems' => array_slice($plan['problems'], -20), 'finished' => $plan['finished']];
     }
 

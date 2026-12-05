@@ -8,7 +8,7 @@ The pst plugin imports an Outlook data file (`.pst`), such as an archive Outlook
 
 ## Importing
 
-**Import an Outlook archive (.pst)** in the command palette picks the file. It is uploaded in pieces as large as the server takes, then imported a few seconds at a time, with the count in the bar at the bottom: “Importing archive.pst: 1,200 of 5,400 items”. Closing notd halfway is fine; the import goes on the next time notd is opened. When it is done, the bar says how many e-mails came in and what was left out.
+**Import an Outlook archive (.pst)** in the command palette picks the file. It is uploaded in pieces as large as the server takes, then imported a few seconds at a time, with the count in the bar at the bottom: “Importing archive.pst: 1,200 of 5,400 items”. Closing notd halfway is fine; the import goes on the next time notd is opened. When it is done, the bar says how many e-mails (and calendar events) came in and what was left out.
 
 On the computer notd runs on, the command-line tool is quicker for a big archive, and the file stays where it is:
 
@@ -45,6 +45,7 @@ Times are on the notebook's clock (the `timezone` setting). An e-mail without a 
 
 - E-mails, meeting requests and replies, from every folder under the top of the archive (Inbox, Sent Items, your own folders, Deleted Items).
 - Attachments, stored as notd files. Outlook's own kinds (`.msg`), old Office files (`.doc`, `.xls`, `.ppt`), PDFs, images and the rest of the [accepted types](../../protocol/files/); others are named under “Not stored”.
-- Left out, and counted: calendar items, contacts, tasks, notes, journal entries and delivery reports.
+- Calendar items, as events on their folder's page (`Outlook archive/Calendar`), each on its day, when the [calendar plugin](../calendar/) is on. A repeating meeting is added for each time it happened, up to the day of the import, with the times that were deleted left out and moved ones where they were moved to.
+- Left out, and counted: contacts, tasks, notes, journal entries and delivery reports (and calendar items, without the calendar plugin).
 
 Archives from Outlook 2003 and later are read, encrypted with Outlook's usual (“compressible”) encryption or not at all. An Outlook 97–2002 file, or one with Outlook's “high” encryption, is refused with a message saying so: open it in a newer Outlook and export it again. A password-protected archive is read like any other (Outlook's password does not encrypt the file).

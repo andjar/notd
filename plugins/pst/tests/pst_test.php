@@ -1,6 +1,8 @@
 <?php
 require_once dirname(__DIR__, 3) . '/tests/php/support/server.php';
 require_once dirname(__DIR__) . '/lib/import.php';
+require_once dirname(__DIR__, 2) . '/calendar/lib/outlook.php';
+require_once dirname(__DIR__, 2) . '/calendar/lib/calendar.php';
 
 // dist-list.pst comes with the code (java-libpst's test file, see fixtures/NOTICE). enron.pst (14 MB,
 // pst-extractor's) is fetched by CI; locally: sh plugins/pst/tests/fetch-enron.sh. Without it, its tests say so.
@@ -112,6 +114,65 @@ test('the command-line tool lists folders and imports', function () {
     ok(preg_match('/^\s+2\s+Contacts$/m', $out) === 1, $out);
     [$code, $out] = $run(escapeshellarg(PST . '/dist-list.pst'));
     eq(0, $code, $out);
-    ok(str_contains($out, 'Added 0 e-mails') && str_contains($out, 'Left out: 1 calendar items') && str_contains($out, 'Left out: 2 contacts'), $out);
+    ok(str_contains($out, 'Added 0 e-mails') && preg_match('/Added \d{3} calendar events/', $out) && str_contains($out, 'Left out: 2 contacts'), $out);
     eq(1, $run(escapeshellarg(__FILE__))[0], 'not an archive');
 });
+
+test('calendar items become events on their folder\'s page, each time on its day; without the calendar plugin they are left out', function () {
+    $pdo = fresh_db();
+    $status = PstImport::plan(PST . '/dist-list.pst', 'dist-list.pst');
+    while (!$status['finished']) {
+        $status = PstImport::step($pdo, $status['id'], 5);
+    }
+    ok($status['events'] > 500, 'every Tuesday from August 2016 up to today: ' . $status['events']);
+    eq(['contacts' => 2], (array) $status['left']);
+    $page = Nodes::byTitle($pdo, 'Outlook archive/Calendar');
+    ok($page !== null);
+    $on = fn(string $day) => array_map(fn($n) => explode("\n", $n['text'])[1], Query::run($pdo, "on:$day")['nodes']);
+    eq(['{event:: 2016-08-02 10:00} {ends:: 10:30}'], $on('2016-08-02'), '08:00 in Redmond, on this notebook\'s clock (Chicago)');
+    eq([], $on('2016-08-09'), 'deleted from the series');
+    eq(['{event:: 2016-08-23 11:00} {ends:: 11:30}'], $on('2016-08-23'), 'moved to 09:00');
+    eq(['{event:: 2016-08-30 12:00} {ends:: 12:30}'], $on('2016-08-30'), 'moved to 10:00');
+    eq("Test appointment\n{event:: 2016-09-06 10:00} {ends:: 10:30}\nThis is a complete test", Query::run($pdo, 'on:2016-09-06')['nodes'][0]['text']);
+
+    $again = PstImport::plan(PST . '/dist-list.pst', 'dist-list.pst');
+    while (!$again['finished']) {
+        $again = PstImport::step($pdo, $again['id'], 5);
+    }
+    eq(0, $again['events'], 'importing again adds nothing');
+
+    $off = fresh_db();
+    Plugins::setEnabled($off, 'calendar', false);
+    $status = PstImport::plan(PST . '/dist-list.pst', 'dist-list.pst');
+    $status = PstImport::step($off, $status['id'], 5);
+    eq(['calendar items' => 1, 'contacts' => 2], (array) $status['left']);
+});
+
+/** An AppointmentRecurrencePattern with no deleted or changed repeats. */
+function recurrence_blob(int $frequency, int $type, int $period, array $specific, int $endType, int $count, string $first, int $startMinute, int $endMinute): string
+{
+    $day = fn(string $d) => intdiv(strtotime("$d UTC"), 60) + 194074560;
+    return pack('vvvvvVVV', 0x3004, 0x3004, $frequency, $type, 0, 0, $period, 0) . pack('V*', ...$specific)
+        . pack('VVVVVVV', $endType, $count, 0, 0, 0, $day($first), 0x5AE980DF) . pack('VVVVv', 0x3006, 0x3009, $startMinute, $endMinute, 0) . pack('VV', 0, 0);
+}
+
+test('Outlook\'s ways of repeating as rules: the last Friday, the 31st, yearly, every other day', function () {
+    $r = OutlookCalendarProbe::rule(recurrence_blob(0x200C, 4, 2, [0x20, 5], 0x2022, 3, '2026-12-25', 600, 660));
+    eq('FREQ=MONTHLY;BYDAY=FR;BYSETPOS=-1;INTERVAL=2;WKST=SU;COUNT=3', $r);
+    eq('FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1;INTERVAL=1;WKST=SU', OutlookCalendarProbe::rule(recurrence_blob(0x200C, 2, 1, [31], 0x2023, 10, '2027-01-31', 0, 30)));
+    eq('FREQ=YEARLY;BYMONTH=5;BYMONTHDAY=17;INTERVAL=1;WKST=SU', OutlookCalendarProbe::rule(recurrence_blob(0x200D, 2, 12, [17], 0x2023, 10, '2027-05-17', 0, 1440)));
+    eq('FREQ=DAILY;INTERVAL=2;WKST=SU', OutlookCalendarProbe::rule(recurrence_blob(0x200A, 0, 2880, [], 0x2023, 10, '2027-01-01', 480, 510)));
+    eq(null, OutlookCalendar::recurrence('nonsense'));
+    $s = OutlookCalendar::series(['subject' => 'Rent', 'body' => '', 'location' => '', 'organizer' => '', 'people' => [], 'uid' => 'rent', 'allDay' => true,
+        'start' => new DateTimeImmutable('2027-01-31 00:00'), 'end' => new DateTimeImmutable('2027-02-01 00:00'), 'zone' => null,
+        'recur' => recurrence_blob(0x200C, 2, 1, [31], 0x2022, 3, '2027-01-31', 0, 1440)]);
+    eq(['2027-01-31', '2027-02-28', '2027-03-31'], array_column(CalendarSeries::occurrences($s, null, strtotime('2028-01-01'), false), 'start'));
+});
+
+final class OutlookCalendarProbe
+{
+    public static function rule(string $blob): ?string
+    {
+        return OutlookCalendar::recurrence($blob)['rule'] ?? null;
+    }
+}
