@@ -1,0 +1,10 @@
+{
+  "name": "calendar",
+  "version": "1.0.0",
+  "api": 1,
+  "requires": ["rss"],
+  "description": "Meetings on their days: subscribe to a calendar ({calendar:: https://…}, read every hour) or drop an .ics file, and each event becomes a note on its journal day, with meeting notes from a template.",
+  "browser": "main.js",
+  "server": "server.php",
+  "styles": ["calendar.css"]
+}

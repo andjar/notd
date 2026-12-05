@@ -54,6 +54,7 @@ export function activate(notd) {
       const left = Object.entries(status.left ?? {}).map(([kind, n]) => `${n.toLocaleString()} ${kind}`);
       const parts = [`Imported ${count(status.added, 'e-mail', 'e-mails')} from ${status.name}`];
       if (status.there) parts.push(`${status.there.toLocaleString()} were there already`);
+      if (status.events) parts.push(count(status.events, 'calendar event', 'calendar events'));
       if (left.length) parts.push(`left out ${left.join(', ')}`);
       if (status.problems.length) parts.push(`${count(status.problems.length, 'problem', 'problems')}: ${status.problems.slice(-3).join('; ')}`);
       say(parts.join('; '), { error: status.problems.length > 0, sticky: true });

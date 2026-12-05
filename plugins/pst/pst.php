@@ -47,6 +47,9 @@ try {
     }
     echo "\r  {$status['done']} of {$status['total']}\n";
     echo "Added {$status['added']} e-mails" . ($status['there'] ? ", {$status['there']} were there already" : '') . ".\n";
+    if ($status['events']) {
+        echo "Added {$status['events']} calendar events.\n";
+    }
     foreach ($status['left'] as $kind => $n) {
         echo "Left out: $n $kind.\n";
     }

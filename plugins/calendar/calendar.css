@@ -1,0 +1,15 @@
+/* The "Meeting notes" button by a meeting's time: quiet, in the link colour, like a task's keyword. */
+.calendar-notes {
+  border: 0;
+  padding: 1px 4px;
+  margin: 0 0 0 6px;
+  background: none;
+  font: 600 85%/1.2 var(--font);
+  color: var(--accent);
+  opacity: 0.75;
+  cursor: pointer;
+  border-radius: var(--radius, 4px);
+}
+.calendar-notes:hover, .calendar-notes:focus-visible { color: var(--accent-strong); opacity: 1; background: var(--card-bg); }
+/* In the card of fields under a note, the button comes last, on a row of its own. */
+.field-strip > .calendar-notes { order: 1; justify-self: start; margin: 2px 0 0 -4px; }
