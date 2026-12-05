@@ -32,13 +32,8 @@ export const outbox = new Outbox({
   })),
   onApplied: (data, sent) => {
     forgetCached();
-    if (data?.clock) {
-      for (const s of live) {
-        for (const op of sent) {
-          const n = s.outline.model.get(op.id);
-          if (n) n.clock = data.clock;
-        }
-      }
+    for (const s of live) {                      // each node its own clock: one batch stamps each with another
+      for (const op of sent) { const n = s.outline.model.get(op.id); if (n && data?.clocks?.[op.id]) n.clock = data.clocks[op.id]; }
     }
   },
   onAuthExpired: () => document.dispatchEvent(new CustomEvent('notd:auth-expired')),

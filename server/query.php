@@ -20,7 +20,6 @@ const QUERY_LIMIT = 100;
 const QUERY_LIMIT_MAX = 1000;
 /** Keys that are options, not field filters. */
 const QUERY_OPTIONS = ['sort', 'limit', 'offset', 'group', 'view', 'columns'];
-const QUERY_SCOPES = ['page', 'parent', 'kind'];   // say where to look, so they do not make tag:/links: inherit
 
 final class Query
 {
@@ -40,7 +39,7 @@ final class Query
         $group = null;
         $options = [];
         $mentionsArchived = false;
-        $clauses = array_sum(array_map(fn($p) => ($p[2] === '' && $p[4] === 'OR') ? -1 : (($p[3] === ':' && in_array(strtolower($p[2]), [...QUERY_OPTIONS, ...QUERY_SCOPES], true)) ? 0 : 1), $m));
+        $clauses = array_sum(array_map(fn($p) => ($p[2] === '' && $p[4] === 'OR') ? -1 : (($p[3] === ':' && in_array(strtolower($p[2]), [...QUERY_OPTIONS, 'page', 'parent', 'kind'], true)) ? 0 : 1), $m));   // page:, parent:, kind: only say where to look
         $inherit = $clauses > 1;
         foreach ($m as [, $neg, $key, $opr, $value]) {
             $quoted = strlen($value) >= 2 && $value[0] === '"' && str_ends_with($value, '"');

@@ -11,7 +11,7 @@ const OPS_MAX = 1000;
 final class Ops
 {
     /** Called after each change with ($pdo, $op, $nodeId); the indexer hooks in here. */
-    public static array $listeners = [];
+    public static array $listeners = [], $clocks = [];   // $clocks: what each node changed in this batch is stamped with
 
     /**
      * Applies a batch and returns ['results' => [...], 'seq' => last change number].
@@ -21,7 +21,7 @@ final class Ops
     {
         fail_if(!array_is_list($ops) || count($ops) > OPS_MAX, 400, 'bad_request', '"ops" must be a list of at most ' . OPS_MAX . ' operations.');
         return Db::write($pdo, function (PDO $pdo) use ($ops): array {
-            $results = [];
+            $results = []; self::$clocks = [];
             foreach ($ops as $i => $op) {
                 try {
                     $results[] = self::applyOne($pdo, $op);
@@ -29,7 +29,7 @@ final class Ops
                     throw new HttpError($e->status, $e->codeName, "Operation $i: " . $e->getMessage());
                 }
             }
-            return ['results' => $results, 'seq' => self::lastSeq($pdo), 'clock' => Clock::$last];
+            return ['results' => $results, 'seq' => self::lastSeq($pdo), 'clock' => Clock::$last, 'clocks' => (object) self::$clocks];
         });
     }
 
@@ -202,7 +202,7 @@ final class Ops
         $clock = Clock::next($pdo);
         $now = now_ms();
         if ($stamp) {
-            $pdo->prepare('UPDATE nodes SET clock = ?, updated = ? WHERE id = ?')->execute([$clock, $now, $id]);
+            $pdo->prepare('UPDATE nodes SET clock = ?, updated = ? WHERE id = ?')->execute([$clock, $now, $id]); self::$clocks[$id] = $clock;
         }
         $pdo->prepare('INSERT INTO changes (node_id, op, clock, at) VALUES (?, ?, ?, ?)')->execute([$id, $op, $clock, $now]);
         foreach (self::$listeners as $listener) {
