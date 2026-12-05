@@ -99,7 +99,10 @@ jobs:
         run: |
           pip install playwright
           python3 -m playwright install --with-deps chromium
-          for t in tests/browser/*_test.py; do python3 "$t"; done
+          # Every file runs, so one failure does not hide the next; the job fails at the end.
+          failed=""
+          for t in tests/browser/*_test.py; do python3 "$t" || failed="$failed $t"; done
+          if [ -n "$failed" ]; then echo "::error::Browser tests failed:$failed"; exit 1; fi
 
   docs:
     runs-on: ubuntu-latest
